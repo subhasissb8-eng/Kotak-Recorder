@@ -12,14 +12,6 @@ chmod +x /opt/engine/status.sh
 
 ENV=/opt/engine/config/.env
 touch "$ENV"; chmod 600 "$ENV"
-if ! grep -q '^KOTAK_CONSUMER_KEY=.\+' "$ENV"; then
-  echo
-  read -r -s -p "Paste your Kotak consumer key (hidden), then press return: " KEY </dev/tty
-  echo
-  grep -v '^KOTAK_CONSUMER_KEY=' "$ENV" > "$ENV.tmp" || true
-  echo "KOTAK_CONSUMER_KEY=$KEY" >> "$ENV.tmp"
-  mv "$ENV.tmp" "$ENV"; chmod 600 "$ENV"
-fi
 
 sudo tee /etc/systemd/system/recorder.service >/dev/null <<'EOF'
 [Unit]
