@@ -67,8 +67,11 @@ _fails = {}
 @app.middleware("http")
 async def auth(request: Request, call_next):
     p = request.url.path
-    if p in ("/login", "/manifest.json", "/icon.svg") or request.cookies.get("tt") == TOKEN:
-        return await call_next(request)
+    if p in ("/login", "/manifest.json", "/icon.svg", "/api/version") or request.cookies.get("tt") == TOKEN:
+        resp = await call_next(request)
+        if p.startswith("/api/") or p in ("/", "/desk"):
+            resp.headers["Cache-Control"] = "no-store"
+        return resp
     if p.startswith("/api/"):
         return JSONResponse({"error": "login"}, status_code=401)
     return RedirectResponse("/login")
@@ -221,6 +224,14 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
+VERSION = "desk-3"
+
+
+@app.get("/api/version")
+def version():
+    return {"version": VERSION}
+
+
 # ------------------------------------------------------------------- desk
 @app.get("/desk")
 def desk_page():
@@ -234,7 +245,7 @@ def _und(u):
 @app.get("/api/desk/chain")
 def desk_chain(und: str = "NIFTY", expiry: str = ""):
     try:
-        return desk.chain(_und(und), expiry or None)
+        return {**desk.chain(_und(und), expiry or None), "v": VERSION}
     except Exception as e:
         return JSONResponse({"error": str(e)[:200]}, status_code=502)
 

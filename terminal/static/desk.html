@@ -113,7 +113,7 @@ const kpis=a=>a.map(([k,v,c,sub])=>`<div class="kpi"><span>${k}</span><b class="
 const hmm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
 const tm=t=>{const [h,m]=t.split(':').map(Number);return h*60+m};
 const sessOf=n=>INST[n].mcx?SESS.mcx:SESS.nse;
-async function J(u){const r=await fetch(u);if(r.status===401){location.href='/login';throw new Error('login')}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));return j}
+async function J(u){const r=await fetch(u+(u.includes('?')?'&':'?')+'_='+Date.now(),{cache:'no-store'});if(r.status===401){location.href='/login';throw new Error('login')}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));return j}
 const err=(el,e,fn)=>{el.innerHTML=`<div class="msg err">${esc(e.message||e)} <button data-retry style="margin-top:8px">Try again</button></div>`;el.querySelector('[data-retry]').onclick=fn};
 /* drawing helpers */
 function frame(svg){const W=svg.clientWidth||360,H=svg.clientHeight||300;return{W,H,L:6,R:W<520?54:62,T:12,B:22}}
@@ -133,7 +133,7 @@ function maxPain(rows){const live=rows.filter(r=>r.ceOI||r.peOI);let best=null,b
 /* chain data -> rows like the original desk */
 const CH={};
 async function chain(n,exp){const c=await J(`/api/desk/chain?und=${n}&expiry=${exp||''}`);
- c.rows=c.rows.filter(r=>r.ce&&r.pe).map(r=>({k:r.k,ceL:r.ce.ltp,peL:r.pe.ltp,ceOI:r.ce.oi,peOI:r.pe.oi,ceP:r.ce.oiPrev,peP:r.pe.oiPrev,cePC:r.ce.pc,pePC:r.pe.pc}));
+ const ok=v=>v>0&&v<5e9?v:0;c.rows=c.rows.filter(r=>r.ce&&r.pe).map(r=>({k:r.k,ceL:r.ce.ltp,peL:r.pe.ltp,ceOI:ok(r.ce.oi),peOI:ok(r.pe.oi),ceP:r.ce.oiPrev,peP:r.pe.oiPrev,cePC:r.ce.pc,pePC:r.pe.pc}));
  const I=INST[n],atm=c.rows.reduce((a,r)=>Math.abs(r.k-(c.atm||c.spot))<Math.abs(a.k-(c.atm||c.spot))?r:a);
  const F=c.synth||c.spot,T=yearsTo(n,c.expiry);
  c.rows.forEach(r=>['ce','pe'].forEach(sd=>{const cp=sd==='ce'?'CE':'PE',L=r[sd+'L'],v=L>0?ivSolve(L,F,r.k,T,cp):null;r[sd+'G']=v?{iv:v*100,...b76(F,r.k,T,v,cp)}:null}));
@@ -187,7 +187,7 @@ async function loadOI(){const n=S.inst,I=INST[n];$('iTitle').textContent=(I.labe
   const tc=c.rows.reduce((a,r)=>a+r.ceOI,0),tp=c.rows.reduce((a,r)=>a+r.peOI,0),pcr=tp/(tc||1);
   const mc=w.reduce((a,r)=>r.ceOI>a.ceOI?r:a),mp=w.reduce((a,r)=>r.peOI>a.peOI?r:a);
   $('iPcr').textContent='PCR '+pcr.toFixed(2);$('iPcrNote').className='chg '+(pcr>=1?'pos':'neg');$('iPcrNote').textContent=pcr>=1.2?'put-heavy':pcr<=.8?'call-heavy':'balanced';
-  $('iMeta').textContent=`Exp ${c.expiry} · ${(c.T*365).toFixed(1)} days left · ${I.mcx?'future':'spot'} ${f2(c.spot)} · Kotak`;
+  $('iMeta').textContent=`Exp ${c.expiry} · ${(c.T*365).toFixed(1)} days left · ${I.mcx?'future':'spot'} ${f2(c.spot)} · Kotak · ${c.v||'old server'}`;
   let dce=0,dpe=0;w.forEach(r=>{if(r.ceP!=null)dce+=r.ceOI-r.ceP;if(r.peP!=null)dpe+=r.peOI-r.peP});
   $('iKpi').innerHTML=kpis([['Max pain',f0(c.mp),'',`${c.mp>c.spot?'+':'−'}${f0(Math.abs(c.mp-c.spot))} from ${I.mcx?'future':'spot'}`],['ATM IV',c.atmIV?c.atmIV.toFixed(1)+'%':'–','',`straddle ${f2(x.ceL+x.peL)}`],['Call wall',f0(mc.k),'neg',fOI(mc.ceOI)+' OI'],['Put wall',f0(mp.k),'pos',fOI(mp.peOI)+' OI'],['Call OI ±10',fOI(w.reduce((a,r)=>a+r.ceOI,0)),'',sOI(dce)+' vs prev close'],['Put OI ±10',fOI(w.reduce((a,r)=>a+r.peOI,0)),'',sOI(dpe)+' vs prev close'],['Total CE OI',fOI(tc)],['Total PE OI',fOI(tp)]]);
   const full=v=>v==null?'':(v>0?'+':v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('en-IN');
