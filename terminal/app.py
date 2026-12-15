@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from market import Market, market_open, now_ist, straddle_of, UNDERLYINGS
 from paper import Paper
+from desk import Desk, DESK
 
 ENV_PATH = os.environ.get("ENGINE_ENV", "/opt/engine/config/.env")
 DATA_DIR = os.environ.get("ENGINE_DATA", "/opt/engine/data")
@@ -48,6 +49,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 market = Market(make_client())
 paper = Paper(os.path.join(DATA_DIR, "terminal.db"), market, ENV.get("NTFY_TOPIC", ""))
 market.held_fn = paper.held
+desk = Desk(market.c)
 market.on_tick = paper.check_risk
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -217,3 +219,32 @@ async def risk(request: Request):
 def risk_reset():
     paper.reset_risk()
     return result(True, "rules armed again")
+
+
+# ------------------------------------------------------------------- desk
+@app.get("/desk")
+def desk_page():
+    return FileResponse(os.path.join(HERE, "static", "desk.html"), headers={"Cache-Control": "no-store"})
+
+
+def _und(u):
+    return u if u in DESK else "NIFTY"
+
+
+@app.get("/api/desk/chain")
+def desk_chain(und: str = "NIFTY", expiry: str = ""):
+    try:
+        return desk.chain(_und(und), expiry or None)
+    except Exception as e:
+        return JSONResponse({"error": str(e)[:200]}, status_code=502)
+
+
+@app.get("/api/desk/series")
+def desk_series(und: str = "NIFTY", ce: float = 0, pe: float = 0):
+    return desk.series(_und(und), ce, pe)
+
+
+@app.get("/api/desk/candles")
+def desk_candles(und: str = "NIFTY"):
+    u = _und(und)
+    return {"und": u, **desk.candles(u), "pivot": desk.pivots(u), "day": now_ist().strftime("%Y-%m-%d")}

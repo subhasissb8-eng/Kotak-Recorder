@@ -17,7 +17,7 @@ IST = ZoneInfo("Asia/Kolkata")
 CHAIN_EVERY = 2.0
 QUOTE_EVERY = 1.0
 STRIKES = 40
-RECORDER_DB = "/opt/engine/data/market.db"
+RECORDER_DB = os.environ.get("RECORDER_DB", "/opt/engine/data/market.db")
 
 # label -> F&O segment, index quote (segment, token), strike step
 UNDERLYINGS = {

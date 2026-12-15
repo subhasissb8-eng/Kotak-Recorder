@@ -5,7 +5,8 @@ import time
 from datetime import date, timedelta
 
 BASE = {"NIFTY": (25870.0, 50, 65, "nse_fo", "Nifty 50"), "BANKNIFTY": (58900.0, 100, 30, "nse_fo", "Nifty Bank"),
-        "SENSEX": (84500.0, 100, 20, "bse_fo", "SENSEX")}
+        "SENSEX": (84500.0, 100, 20, "bse_fo", "SENSEX"),
+        "CRUDEOILM": (5600.0, 50, 10, "mcx_fo", "-"), "GOLDM": (132000.0, 500, 1, "mcx_fo", "--")}
 
 
 def ncdf(x):
