@@ -240,7 +240,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "algo-1i"
+VERSION = "algo-2"
 
 
 @app.get("/api/version")
@@ -281,6 +281,11 @@ def desk_candles(und: str = "NIFTY"):
 @app.get("/api/algo")
 def algo():
     return engine.info()
+
+
+@app.get("/api/algo/report")
+def algo_report(day: str = ""):
+    return engine.daily_report(day or None)
 
 
 @app.post("/api/algo/toggle")

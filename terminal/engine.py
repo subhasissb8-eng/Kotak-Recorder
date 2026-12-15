@@ -260,13 +260,16 @@ class Ctx:
                 best = b[4]
         return best
 
-    def push(self, msg):
+    def push(self, msg, title="Algo (paper)", tags=""):
         if not self.ntfy:
             return
         def go():
             try:
+                h = {"Title": title}
+                if tags:
+                    h["Tags"] = tags
                 urllib.request.urlopen(urllib.request.Request(
-                    f"https://ntfy.sh/{self.ntfy}", data=msg.encode(), headers={"Title": "Algo (paper)"}), timeout=10)
+                    f"https://ntfy.sh/{self.ntfy}", data=msg.encode(), headers=h), timeout=10)
             except Exception:
                 pass
         threading.Thread(target=go, daemon=True).start()
@@ -732,8 +735,45 @@ class Engine:
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
 
+    def daily_report(self, day=None):
+        """Compact per-strategy summary for the evening Tradetron comparison."""
+        day = day or now_ist().strftime("%Y-%m-%d")
+        out = {"type": "algo-daily", "day": day, "strats": {}}
+        for s in self.strats:
+            try:
+                pos = self.book.positions(s.name, self.ctx.ltp, day)
+                tr = self.book.trades(s.name, day)
+                out["strats"][s.name] = {
+                    "pnl": round(sum(p["realised"] + p["unreal"] for p in pos.values()), 2),
+                    "open": sum(1 for p in pos.values() if p.get("qty")),
+                    "trades": len(tr),
+                    "first": tr[0]["ts"][-8:] if tr else "",
+                    "last": tr[-1]["ts"][-8:] if tr else "",
+                    "on": s.enabled,
+                    "err": getattr(s, "err", "")[:80],
+                    "fills": [f'{x["ts"][-8:-3]} {x["side"]} {x["symbol"]} {x["qty"]}@{x["price"]}' for x in tr][:24],
+                }
+            except Exception as e:
+                out["strats"][s.name] = {"err": repr(e)[:120]}
+        return out
+
+    def _maybe_report(self):
+        n = now_ist()
+        if n.weekday() >= 5 or (n.hour, n.minute) < (23, 50):
+            return
+        day = n.strftime("%Y-%m-%d")
+        if getattr(self, "_reported", "") == day:
+            return
+        self._reported = day
+        self.ctx.push(json.dumps(self.daily_report(day), separators=(",", ":"))[:3900],
+                      title="Algo daily report " + day, tags="bar_chart")
+
     def _loop(self):
         while True:
+            try:
+                self._maybe_report()
+            except Exception:
+                pass
             for s in self.strats:
                 try:
                     s.roll_day()
