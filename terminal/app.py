@@ -110,7 +110,7 @@ def index():
 @app.get("/manifest.json")
 def manifest():
     return JSONResponse({"name": "Trading Terminal", "short_name": "Terminal", "start_url": "/",
-                         "display": "standalone", "background_color": "#ffffff", "theme_color": "#1f6feb",
+                         "display": "standalone", "background_color": "#ffffff", "theme_color": "#2a1250",
                          "icons": [{"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
                                    {"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]})
 
