@@ -175,7 +175,7 @@ async function loadChain(){const n=S.inst,I=INST[n];$('oTitle').textContent=(I.l
   const w=band(c,n),x=c.atmR,ce=w.reduce((a,r)=>a+r.ceOI,0),pe=w.reduce((a,r)=>a+r.peOI,0),mx=Math.max(...w.map(r=>Math.max(r.ceOI,r.peOI)),1);
   const mc=w.reduce((a,r)=>r.ceOI>a.ceOI?r:a),mp=w.reduce((a,r)=>r.peOI>a.peOI?r:a),pcr=pe/(ce||1);
   $('oMeta').textContent=`${I.mcx?'Future':'Spot'} ${f2(c.spot)} · fwd ${f2(c.F)} · exp ${c.expiry} · lot ${c.lot} · ATM ±10 · Kotak ${new Date(c.at*1000).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}`;
-  $('oKpi').innerHTML=kpis([['PCR ±10',pcr.toFixed(2),pcr>=1?'pos':'neg'],['ATM straddle',f2(x.ceL+x.peL),'',`IV ${c.atmIV?c.atmIV.toFixed(1)+'%':'–'}`],['Resistance · CE OI',f0(mc.k),'neg'],['Support · PE OI',f0(mp.k),'pos']]);
+  const noOI=Math.min(ce,pe)<Math.max(ce,pe)*0.01;$('oKpi').innerHTML=kpis([['PCR ±10',noOI?'–':pcr.toFixed(2),noOI?'':pcr>=1?'pos':'neg',noOI?'OI incomplete':''],['ATM straddle',f2(x.ceL+x.peL),'',`IV ${c.atmIV?c.atmIV.toFixed(1)+'%':'–'}`],['Resistance · CE OI',f0(mc.k),'neg'],['Support · PE OI',f0(mp.k),'pos']]);
   document.querySelectorAll('#cv button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.cv));
   const ch=(r,sd)=>{const v=r[sd+'P'];return v==null?'':`<small class="${r[sd+'OI']-v>=0?'pos':'neg'}">${sOI(r[sd+'OI']-v)}</small>`};const g=(o,k,d)=>o?(+o[k]).toFixed(d):'–';
   if(S.cv==='gk'){$('baseNote').textContent='Black-76 · Θ per day · Γ ×1000';$('oTab').innerHTML=`<tr><th>IV</th><th>Δ</th><th>Θ</th><th>LTP</th><th style="text-align:center">Strike</th><th style="text-align:left">LTP</th><th>Δ</th><th>Θ</th><th>IV</th><th>Γ</th><th>Vega</th></tr>`+w.map(r=>`<tr class="${r===x?'atm':''}"><td>${g(r.ceG,'iv',1)}</td><td>${g(r.ceG,'delta',2)}</td><td class="neg">${g(r.ceG,'theta',1)}</td><td>${f2(r.ceL)}</td><td class="k">${f0(r.k)}</td><td style="text-align:left">${f2(r.peL)}</td><td>${g(r.peG,'delta',2)}</td><td class="neg">${g(r.peG,'theta',1)}</td><td>${g(r.peG,'iv',1)}</td><td>${r.ceG?(r.ceG.gamma*1e3).toFixed(2):'–'}</td><td>${g(r.ceG||r.peG,'vega',2)}</td></tr>`).join('')}
@@ -186,7 +186,8 @@ async function loadOI(){const n=S.inst,I=INST[n];$('iTitle').textContent=(I.labe
  try{const [c,ser]=await Promise.all([chain(n),J('/api/desk/series?und='+n)]);const x=c.atmR,w=band(c,n);
   const tc=c.rows.reduce((a,r)=>a+r.ceOI,0),tp=c.rows.reduce((a,r)=>a+r.peOI,0),pcr=tp/(tc||1);
   const mc=w.reduce((a,r)=>r.ceOI>a.ceOI?r:a),mp=w.reduce((a,r)=>r.peOI>a.peOI?r:a);
-  $('iPcr').textContent='PCR '+pcr.toFixed(2);$('iPcrNote').className='chg '+(pcr>=1?'pos':'neg');$('iPcrNote').textContent=pcr>=1.2?'put-heavy':pcr<=.8?'call-heavy':'balanced';
+  const noOI=Math.min(tc,tp)<Math.max(tc,tp)*0.01;
+  $('iPcr').textContent=noOI?'PCR –':'PCR '+pcr.toFixed(2);$('iPcrNote').className='chg '+(noOI?'':pcr>=1?'pos':'neg');$('iPcrNote').textContent=noOI?'OI incomplete from Kotak (market closed?)':pcr>=1.2?'put-heavy':pcr<=.8?'call-heavy':'balanced';
   $('iMeta').textContent=`Exp ${c.expiry} · ${(c.T*365).toFixed(1)} days left · ${I.mcx?'future':'spot'} ${f2(c.spot)} · Kotak · ${c.v||'old server'}`;
   let dce=0,dpe=0;w.forEach(r=>{if(r.ceP!=null)dce+=r.ceOI-r.ceP;if(r.peP!=null)dpe+=r.peOI-r.peP});
   $('iKpi').innerHTML=kpis([['Max pain',f0(c.mp),'',`${c.mp>c.spot?'+':'−'}${f0(Math.abs(c.mp-c.spot))} from ${I.mcx?'future':'spot'}`],['ATM IV',c.atmIV?c.atmIV.toFixed(1)+'%':'–','',`straddle ${f2(x.ceL+x.peL)}`],['Call wall',f0(mc.k),'neg',fOI(mc.ceOI)+' OI'],['Put wall',f0(mp.k),'pos',fOI(mp.peOI)+' OI'],['Call OI ±10',fOI(w.reduce((a,r)=>a+r.ceOI,0)),'',sOI(dce)+' vs prev close'],['Put OI ±10',fOI(w.reduce((a,r)=>a+r.peOI,0)),'',sOI(dpe)+' vs prev close'],['Total CE OI',fOI(tc)],['Total PE OI',fOI(tp)]]);
