@@ -70,7 +70,7 @@ _fails = {}
 @app.middleware("http")
 async def auth(request: Request, call_next):
     p = request.url.path
-    if p in ("/login", "/manifest.json", "/icon.svg", "/api/version") or request.cookies.get("tt") == TOKEN:
+    if p in ("/login", "/manifest.json", "/icon.svg", "/api/version", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-512.png", "/favicon.ico") or request.cookies.get("tt") == TOKEN:
         resp = await call_next(request)
         if p.startswith("/api/") or p in ("/", "/desk"):
             resp.headers["Cache-Control"] = "no-store"
@@ -111,7 +111,20 @@ def index():
 def manifest():
     return JSONResponse({"name": "Trading Terminal", "short_name": "Terminal", "start_url": "/",
                          "display": "standalone", "background_color": "#ffffff", "theme_color": "#1f6feb",
-                         "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]})
+                         "icons": [{"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                                   {"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]})
+
+
+@app.get("/apple-touch-icon.png")
+@app.get("/apple-touch-icon-precomposed.png")
+@app.get("/favicon.ico")
+def touch_icon():
+    return FileResponse(os.path.join(HERE, "static", "apple-touch-icon.png"), media_type="image/png")
+
+
+@app.get("/icon-512.png")
+def icon512():
+    return FileResponse(os.path.join(HERE, "static", "icon-512.png"), media_type="image/png")
 
 
 @app.get("/icon.svg")
@@ -227,7 +240,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "algo-1"
+VERSION = "algo-1i"
 
 
 @app.get("/api/version")
