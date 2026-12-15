@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from market import Market, market_open, now_ist, straddle_of, UNDERLYINGS
 from paper import Paper
 from desk import Desk, DESK
+from engine import Engine
 
 ENV_PATH = os.environ.get("ENGINE_ENV", "/opt/engine/config/.env")
 DATA_DIR = os.environ.get("ENGINE_DATA", "/opt/engine/data")
@@ -48,8 +49,9 @@ def make_client():
 os.makedirs(DATA_DIR, exist_ok=True)
 market = Market(make_client())
 paper = Paper(os.path.join(DATA_DIR, "terminal.db"), market, ENV.get("NTFY_TOPIC", ""))
-market.held_fn = paper.held
 desk = Desk(market.c)
+engine = Engine(market, desk, os.path.join(DATA_DIR, "algo.db"), ENV.get("NTFY_TOPIC", ""))
+market.held_fn = lambda: list(dict.fromkeys(paper.held() + engine.held()))
 market.on_tick = paper.check_risk
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -57,6 +59,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 @app.on_event("startup")
 def _start():
     market.start()
+    engine.start()
     paper.event("SYS", "terminal started (paper mode)")
 
 
@@ -224,7 +227,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "desk-4"
+VERSION = "algo-1"
 
 
 @app.get("/api/version")
@@ -259,3 +262,26 @@ def desk_series(und: str = "NIFTY", ce: float = 0, pe: float = 0):
 def desk_candles(und: str = "NIFTY"):
     u = _und(und)
     return {"und": u, **desk.candles(u), "pivot": desk.pivots(u), "day": now_ist().strftime("%Y-%m-%d")}
+
+
+# ------------------------------------------------------------------- algo
+@app.get("/api/algo")
+def algo():
+    return engine.info()
+
+
+@app.post("/api/algo/toggle")
+async def algo_toggle(request: Request):
+    b = await request.json()
+    engine.set_enabled(b.get("name", ""), bool(b.get("on")))
+    return result(True, f"{b.get('name')} turned {'ON' if b.get('on') else 'OFF'}")
+
+
+@app.post("/api/algo/exit")
+async def algo_exit(request: Request):
+    b = await request.json()
+    for s in engine.strats:
+        if s.name == b.get("name"):
+            s.exit_all("manual exit from Algo tab")
+            return result(True, "exited")
+    return result(False, "unknown strategy")

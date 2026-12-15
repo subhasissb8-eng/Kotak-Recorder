@@ -9,7 +9,7 @@ ENV=/opt/engine/config/.env
 
 echo "1/5 Downloading terminal code..."
 mkdir -p $DIR/static
-for f in app.py market.py paper.py desk.py mock_kotak.py static/index.html static/login.html static/desk.html; do
+for f in app.py market.py paper.py desk.py engine.py mock_kotak.py static/index.html static/login.html static/desk.html; do
   curl -sfL "$REPO/$f?$(date +%s)" -o "$DIR/$f"
 done
 

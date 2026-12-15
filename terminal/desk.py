@@ -63,6 +63,7 @@ def parse_chain(r, und):
             rows.setdefault(k, {})[ot] = {
                 "neo": ins.get("neoSymbol"), "ltp": ltp, "oi": cur,
                 "oiPrev": prev,
+                "vol": fnum(q.get("volume", q.get("vol"))),
                 "pc": fnum(pc) if pc not in (None, "") and 0 <= fnum(pc) < 1e7 else None,
             }
     return rows, int(fnum(cd.get("mktLot"), 0)), cd.get("expiryDt")

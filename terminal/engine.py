@@ -1,0 +1,759 @@
+"""Engine-1 strategy engine (paper mode).
+
+Runs copies of the live Tradetron strategies on Kotak data so their paper
+results can be compared with Tradetron for a month:
+  * Sensex Straddle v3      (template 999157974)
+  * Sensex Vwap             (template 999402626)
+  * CrudeoilM Vwap Straddle (template 999356102)
+  * Golden Gold Mini        (template 999412094)
+
+Each strategy has its own paper book (table `algo_trades`), separate from the
+manual Terminal book. Signals use the recorder's 1-minute chain snapshots
+(5-min closes and VWAP built from them); stops and targets use live quotes.
+"""
+import json
+import math
+import sqlite3
+import threading
+import time
+import traceback
+import urllib.request
+from datetime import date, datetime, time as dtime
+
+from market import fnum, now_ist, UNDERLYINGS
+
+EVENT_DAYS = {"2026-12-04", "2027-02-01", "2027-02-05"}     # Sensex v3: 10:45-11:15 window
+
+
+def hm(t):
+    return t.hour * 100 + t.minute
+
+
+def mins(t):
+    return t.hour * 60 + t.minute
+
+
+# =========================================================================== book
+class Book:
+    """Per-strategy paper fills; positions rebuilt from fills (average cost)."""
+
+    def __init__(self, path):
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.executescript(
+            """CREATE TABLE IF NOT EXISTS algo_trades (
+                   id INTEGER PRIMARY KEY, strat TEXT, ts TEXT, day TEXT, neo TEXT, symbol TEXT,
+                   und TEXT, expiry TEXT, strike REAL, otype TEXT, lot INTEGER, mult REAL,
+                   side TEXT, qty INTEGER, price REAL, tag TEXT);
+               CREATE TABLE IF NOT EXISTS algo_events (id INTEGER PRIMARY KEY, strat TEXT, ts TEXT, msg TEXT);
+               CREATE TABLE IF NOT EXISTS algo_state (strat TEXT, day TEXT, state TEXT, PRIMARY KEY (strat, day));""")
+        self.db.commit()
+
+    def add(self, strat, meta, neo, side, qty, price, tag):
+        t = now_ist()
+        with self.lock:
+            self.db.execute(
+                "INSERT INTO algo_trades(strat,ts,day,neo,symbol,und,expiry,strike,otype,lot,mult,side,qty,price,tag)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (strat, t.strftime("%Y-%m-%d %H:%M:%S"), t.strftime("%Y-%m-%d"), neo, meta["symbol"], meta["und"],
+                 meta["expiry"], meta["strike"], meta["type"], meta["lot"], meta.get("mult", 1), side, qty, price, tag))
+            self.db.commit()
+
+    def event(self, strat, msg):
+        with self.lock:
+            self.db.execute("INSERT INTO algo_events(strat,ts,msg) VALUES (?,?,?)",
+                            (strat, now_ist().strftime("%Y-%m-%d %H:%M:%S"), msg))
+            self.db.commit()
+
+    def events(self, strat=None, n=80):
+        with self.lock:
+            q = "SELECT strat,ts,msg FROM algo_events" + (" WHERE strat=?" if strat else "") + " ORDER BY id DESC LIMIT ?"
+            return [dict(zip(("strat", "ts", "msg"), r)) for r in self.db.execute(q, ((strat, n) if strat else (n,)))]
+
+    def trades(self, strat, day=None):
+        with self.lock:
+            q = "SELECT ts,symbol,side,qty,price,tag FROM algo_trades WHERE strat=?" + (" AND day=?" if day else "") + " ORDER BY id"
+            return [dict(zip(("ts", "symbol", "side", "qty", "price", "tag"), r))
+                    for r in self.db.execute(q, (strat, day) if day else (strat,))]
+
+    def positions(self, strat, price_fn, day=None):
+        day = day or now_ist().strftime("%Y-%m-%d")
+        with self.lock:
+            rows = self.db.execute("SELECT neo,symbol,und,expiry,strike,otype,lot,mult,side,qty,price FROM algo_trades"
+                                   " WHERE strat=? AND day=? ORDER BY id", (strat, day)).fetchall()
+        pos = {}
+        for neo, sym, und, exp, k, ot, lot, mult, side, qty, px in rows:
+            p = pos.setdefault(neo, {"neo": neo, "symbol": sym, "und": und, "expiry": exp, "strike": k, "type": ot,
+                                     "lot": lot, "mult": mult or 1, "qty": 0, "avg": 0.0, "realised": 0.0})
+            q = qty if side == "BUY" else -qty
+            if p["qty"] == 0 or (p["qty"] > 0) == (q > 0):
+                tot = p["qty"] + q
+                p["avg"] = (p["avg"] * abs(p["qty"]) + px * abs(q)) / abs(tot)
+                p["qty"] = tot
+            else:
+                close = min(abs(q), abs(p["qty"]))
+                p["realised"] += (px - p["avg"]) * close * (1 if p["qty"] > 0 else -1) * p["mult"]
+                left = p["qty"] + q
+                p["qty"], p["avg"] = (left, p["avg"]) if left and (left > 0) == (p["qty"] > 0) else (left, px if left else 0.0)
+        for p in pos.values():
+            ltp, _ = price_fn(p["neo"])
+            p["ltp"] = ltp
+            p["unreal"] = (ltp - p["avg"]) * p["qty"] * p["mult"] if p["qty"] and ltp else 0.0
+        return pos
+
+    def save_state(self, strat, st):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO algo_state VALUES (?,?,?)",
+                            (strat, now_ist().strftime("%Y-%m-%d"), json.dumps(st)))
+            self.db.commit()
+
+    def load_state(self, strat):
+        with self.lock:
+            r = self.db.execute("SELECT state FROM algo_state WHERE strat=? AND day=?",
+                                (strat, now_ist().strftime("%Y-%m-%d"))).fetchone()
+        return json.loads(r[0]) if r else None
+
+    def daily(self, strat, price_fn, days=30):
+        with self.lock:
+            ds = [r[0] for r in self.db.execute("SELECT DISTINCT day FROM algo_trades WHERE strat=? ORDER BY day DESC LIMIT ?",
+                                                (strat, days))]
+        out = []
+        for d in sorted(ds):
+            pos = self.positions(strat, price_fn, d)
+            out.append([d, round(sum(p["realised"] + (p["unreal"] if d == now_ist().strftime("%Y-%m-%d") else 0)
+                                     for p in pos.values()), 2)])
+        return out
+
+
+# ====================================================================== helpers
+class Ctx:
+    """Market access shared by all strategies."""
+
+    def __init__(self, market, desk, book, ntfy=""):
+        self.m, self.d, self.book, self.ntfy = market, desk, book, ntfy
+        self._exp = {}
+        self._fut = {}
+        self._vix = (0, None)
+
+    # -- expiries
+    def expiries(self, und):
+        t, e = self._exp.get(und, (0, []))
+        if time.time() - t < 1800 and e:
+            return e
+        try:
+            r = self.m.c.expiries(exchange=UNDERLYINGS[und]["fo"], underlying=und, instrument_type="option")
+            data = (r.get("expiries") or (r.get("data") or {}).get("expiries") or []) if isinstance(r, dict) else r
+            today = now_ist().strftime("%Y-%m-%d")
+            e = sorted({str(x)[:10] for x in data if str(x)[:10] >= today})
+            if e:
+                self._exp[und] = (time.time(), e)
+        except Exception:
+            pass
+        return e
+
+    def is_expiry_day(self, und):
+        e = self.expiries(und)
+        return bool(e) and e[0] == now_ist().strftime("%Y-%m-%d")
+
+    # -- prices
+    def spot(self, und):
+        """Index LTP (NSE/BSE) or front future LTP (MCX)."""
+        if UNDERLYINGS[und].get("idx"):
+            s = self.m.spot.get(und)
+            return s["ltp"] if s and time.time() - s["ts"] < 30 else None
+        t, v = self._fut.get(und, (0, None))
+        if time.time() - t > 2:
+            v = self.d.spot(und) or v
+            self._fut[und] = (time.time(), v)
+        return v
+
+    def vix(self):
+        t, v = self._vix
+        if time.time() - t > 30:
+            for tok in ("India VIX", "INDIA VIX", "26017"):
+                try:
+                    q = self.m.c.quotes(instrument_tokens=[{"instrument_token": tok, "exchange_segment": "nse_cm"}],
+                                        quote_type="ltp")
+                    if isinstance(q, list) and q and fnum(q[0].get("ltp")):
+                        v = fnum(q[0]["ltp"])
+                        break
+                except Exception:
+                    pass
+            self._vix = (time.time(), v)
+        return v
+
+    def ltp(self, neo):
+        return self.m.price(neo)
+
+    def leg(self, und, expiry, strike, otype):
+        return self.m.find(und, expiry, float(strike), otype)
+
+    def fill_price(self, neo, side, mode):
+        """mode 'mid' = Avg of Bid/Ask (Tradetron setting), 'mkt' = bid for SELL / ask for BUY."""
+        seg, tok = neo.split("|")
+        try:
+            r = self.m.c.quotes(instrument_tokens=[{"instrument_token": tok, "exchange_segment": seg}], quote_type="all")
+            q = r[0] if isinstance(r, list) and r else {}
+            dp = q.get("depth") or {}
+            bid = fnum(((dp.get("buy") or [{}])[0]).get("price"))
+            ask = fnum(((dp.get("sell") or [{}])[0]).get("price"))
+            ltp = fnum(q.get("ltp"))
+            if ltp:
+                self.m.ltp[neo] = (ltp, time.time())
+            if bid > 0 and ask > 0:
+                return round((bid + ask) / 2, 2) if mode == "mid" else (bid if side == "SELL" else ask)
+            if ltp:
+                return ltp
+        except Exception:
+            pass
+        return self.ltp(neo)[0]
+
+    # -- 5-minute closes and VWAP from the recorder's minute snapshots
+    def bars5(self, und, legs, sess_start):
+        """legs: [(strike, 'CE'|'PE'), ...] summed. Returns (last completed 5m close, VWAP at that bar) or (None, None)."""
+        pts = self.d.history(und)
+        if not pts:
+            return None, None
+        now = now_ist()
+        end = (mins(now) // 5) * 5                     # last completed bar ends here
+        pv = vv = 0.0
+        prev_vol = None
+        closes = {}
+        exp0 = pts[-1][2]
+        for t, ch, exp in pts:
+            if exp != exp0:
+                continue
+            m = int(t[:2]) * 60 + int(t[3:5])
+            if m < sess_start or m > end:
+                continue
+            px = vol = 0.0
+            ok = True
+            for k, ot in legs:
+                leg = (ch.get(float(k)) or {}).get(ot)
+                if not leg or leg["ltp"] <= 0:
+                    ok = False
+                    break
+                px += leg["ltp"]
+                vol += leg.get("vol", 0)
+            if not ok:
+                continue
+            dv = max(0.0, vol - prev_vol) if prev_vol is not None else 0.0
+            prev_vol = vol
+            pv += px * (dv if dv > 0 else 1e-9)
+            vv += dv if dv > 0 else 1e-9
+            closes[m] = px
+        if end not in closes or vv <= 0:
+            return None, None
+        return closes[end], pv / vv
+
+    def spot_close(self, und, minutes, sess_start):
+        """Last completed N-minute close of the index (1-min candles from Kotak or synthetic)."""
+        c = self.d.candles(und).get("bars") or []
+        if not c:
+            return None
+        now = mins(now_ist())
+        end = (now // minutes) * minutes
+        best = None
+        for b in c:
+            m = int(b[0][:2]) * 60 + int(b[0][3:5])
+            if m < end:                                  # candle stamped by its start minute
+                best = b[4]
+        return best
+
+    def push(self, msg):
+        if not self.ntfy:
+            return
+        def go():
+            try:
+                urllib.request.urlopen(urllib.request.Request(
+                    f"https://ntfy.sh/{self.ntfy}", data=msg.encode(), headers={"Title": "Algo (paper)"}), timeout=10)
+            except Exception:
+                pass
+        threading.Thread(target=go, daemon=True).start()
+
+
+# ===================================================================== strategy
+class Strategy:
+    name = ""
+    und = ""
+    tt_id = 0
+    entry_mode = "mid"      # Avg of Bid/Ask
+    exit_mode = "mkt"
+    session = (dtime(9, 15), dtime(15, 30))
+    sess_start = 555
+
+    def __init__(self, ctx):
+        self.c = ctx
+        self.enabled = True
+        self.st = self.fresh()
+        self.day = None
+        self.err = ""
+
+    def fresh(self):
+        return {"done": False, "peak": 0.0, "status": "waiting"}
+
+    # -- state per day
+    def roll_day(self):
+        d = now_ist().strftime("%Y-%m-%d")
+        if d != self.day:
+            self.day = d
+            self.st = self.c.book.load_state(self.name) or self.fresh()
+
+    def save(self):
+        self.c.book.save_state(self.name, self.st)
+
+    def log(self, msg, push=False):
+        self.c.book.event(self.name, msg)
+        if push:
+            self.c.push(f"{self.name}: {msg}")
+
+    # -- orders
+    def order(self, neo, side, lots, tag, mode=None):
+        meta = self.c.m.meta.get(neo)
+        if not meta:
+            self.log(f"REJECT {tag}: unknown instrument")
+            return None
+        px = self.c.fill_price(neo, side, mode or (self.entry_mode if tag.startswith(("entry", "hedge", "re-entry", "anchor"))
+                                                  else self.exit_mode))
+        if not px:
+            self.log(f"REJECT {tag} {meta['symbol']}: no price")
+            return None
+        qty = int(lots) * int(meta["lot"])
+        self.c.book.add(self.name, meta, neo, side, qty, px, tag)
+        self.log(f"{side} {lots}L {meta['symbol']} @ {px:.2f} ({tag})", push=True)
+        return px
+
+    def open_legs(self):
+        return {n: p for n, p in self.positions().items() if p["qty"]}
+
+    def positions(self):
+        return self.c.book.positions(self.name, self.c.ltp)
+
+    def pnl(self):
+        return sum(p["realised"] + p["unreal"] for p in self.positions().values())
+
+    def close_leg(self, neo, tag):
+        p = self.positions().get(neo)
+        if p and p["qty"]:
+            lots = abs(p["qty"]) // max(1, p["lot"])
+            return self.order(neo, "BUY" if p["qty"] < 0 else "SELL", lots, tag)
+
+    def exit_all(self, why):
+        legs = self.open_legs()
+        for neo in sorted(legs, key=lambda n: legs[n]["qty"] > 0):   # shorts first
+            self.close_leg(neo, "exit")
+        self.st["done"] = True
+        self.st["status"] = why
+        self.log(f"EXIT ALL: {why}", push=True)
+        self.save()
+
+    def watch(self):
+        """Instruments the engine needs live quotes for."""
+        return list(self.open_legs()) + [n for n in self.st.get("watch", []) if n]
+
+    def stale(self):
+        now = time.time()
+        return [p["symbol"] for p in self.open_legs().values() if now - self.c.ltp(p["neo"])[1] > 15]
+
+    def step(self):
+        raise NotImplementedError
+
+    def info(self):
+        pos = self.positions()
+        return {"name": self.name, "und": self.und, "tt_id": self.tt_id, "enabled": self.enabled,
+                "status": self.st.get("status"), "done": self.st.get("done"), "err": self.err,
+                "pnl": round(sum(p["realised"] + p["unreal"] for p in pos.values()), 2),
+                "peak": round(self.st.get("peak", 0), 2),
+                "legs": [p for p in pos.values() if p["qty"]], "closed": [p for p in pos.values() if not p["qty"]]}
+
+
+# -------------------------------------------------- sold leg with 20% SL + re-entries
+def leg_cycle(s, key, max_re=2, cutoff=None):
+    """Shared 20% SL / re-entry-at-cost logic for one sold leg stored in s.st[key].
+    st[key] = {neo, lots, first, entry, open, re} ; first = first fill price (re-entry trigger)."""
+    L = s.st.get(key)
+    if not L:
+        return
+    ltp, ts = s.c.ltp(L["neo"])
+    if not ltp or time.time() - ts > 15:
+        return
+    if L["open"]:
+        if ltp >= L["entry"] * 1.2:
+            s.close_leg(L["neo"], f"SL 20% {key}")
+            L["open"] = False
+            s.save()
+    elif L["re"] < max_re and (cutoff is None or hm(now_ist()) < cutoff):
+        if ltp <= L["first"]:
+            px = s.order(L["neo"], "SELL", L["lots"], f"re-entry {L['re'] + 1} {key}")
+            if px:
+                L["entry"], L["open"], L["re"] = px, True, L["re"] + 1
+                s.save()
+
+
+# ============================================================== Sensex Straddle v3
+class SensexStraddleV3(Strategy):
+    name, und, tt_id = "Sensex Straddle v3", "SENSEX", 999157974
+    LOTS = 4
+
+    def fresh(self):
+        return {"done": False, "peak": 0.0, "status": "waiting for 09:50 VWAP signal", "hedged": False}
+
+    def window(self, t):
+        d = t.strftime("%Y-%m-%d")
+        x = hm(t)
+        return 1045 <= x <= 1115 if d in EVENT_DAYS else 950 <= x <= 1015
+
+    def step(self):
+        t = now_ist()
+        st = self.st
+        if st["done"]:
+            return
+        if "CE" in st or "PE" in st:                                 # in trade: legs + universal exit
+            leg_cycle(self, "CE")
+            leg_cycle(self, "PE")
+            self.universal(t)
+            return
+        if hm(t) >= 1512 or not self.window(t) and hm(t) > 1115:
+            st["status"] = "no entry today (no VWAP signal in window)"
+            return
+        if not self.window(t):
+            return
+        ex = self.c.expiries("SENSEX")
+        if len(ex) < 2:
+            st["status"] = "waiting for Kotak expiries"
+            return
+        expiry_day = ex[0] == t.strftime("%Y-%m-%d")
+        spot = self.c.spot("SENSEX")
+        if not spot:
+            return
+        atm = round(spot / 100) * 100
+        c, v = self.c.bars5("SENSEX", [(atm, "CE"), (atm, "PE")], self.sess_start)
+        if c is None:
+            st["status"] = "waiting for recorder 5-min data"
+            return
+        if not c < v:
+            st["status"] = f"ATM straddle {c:.1f} ≥ VWAP {v:.1f}, waiting"
+            return
+        ref = self.c.spot_close("SENSEX", 10, self.sess_start) or spot
+        base = round(ref / 100) * 100
+        exp = ex[1] if expiry_day else ex[0]
+        if expiry_day and not st["hedged"]:                         # hedges first (next week ±4000)
+            for k, ot in ((base + 4000, "CE"), (base - 4000, "PE")):
+                n = self.c.leg("SENSEX", exp, k, ot)
+                if n:
+                    self.order(n, "BUY", self.LOTS, f"hedge {ot}")
+            st["hedged"] = True
+        for k, ot in ((base + 500, "CE"), (base - 500, "PE")):
+            n = self.c.leg("SENSEX", exp, k, ot)
+            if not n:
+                self.log(f"{ot} {k} {exp} not found")
+                continue
+            px = self.order(n, "SELL", self.LOTS, f"entry {ot}")
+            if px:
+                st[ot] = {"neo": n, "lots": self.LOTS, "first": px, "entry": px, "open": True, "re": 0}
+        st["status"] = f"in trade · signal {c:.1f} < VWAP {v:.1f} · sells {base + 500:g}/{base - 500:g} {exp}"
+        self.save()
+
+    def universal(self, t):
+        if self.stale():
+            return
+        p = self.pnl()
+        st = self.st
+        if p > st["peak"]:
+            st["peak"] = p
+        if hm(t) >= 1512:
+            self.exit_all("15:12 exit")
+        elif p <= -1250 * self.LOTS:
+            self.exit_all(f"stop ₹{1250 * self.LOTS:,} hit (P&L {p:.0f})")
+        elif st["peak"] >= 10000 and p <= st["peak"] * 0.8:
+            self.exit_all(f"profit lock: peak {st['peak']:.0f}, P&L {p:.0f}")
+
+
+# ===================================================================== Sensex Vwap
+class SensexVwap(Strategy):
+    name, und, tt_id = "Sensex Vwap", "SENSEX", 999402626
+    LOTS = 3
+
+    def fresh(self):
+        return {"done": False, "peak": 0.0, "status": "waiting for 09:50 VWAP signal"}
+
+    def step(self):
+        t = now_ist()
+        st = self.st
+        if st["done"]:
+            return
+        if "CE" in st or "PE" in st:
+            leg_cycle(self, "CE", cutoff=1500)
+            leg_cycle(self, "PE", cutoff=1500)
+            if not self.stale():
+                p = self.pnl()
+                st["peak"] = max(st["peak"], p)
+                if hm(t) >= 1512:
+                    self.exit_all("15:12 exit")
+                elif p <= -5250:
+                    self.exit_all(f"stop ₹5,250 hit (P&L {p:.0f})")
+            return
+        if not (950 <= hm(t) < 1500):
+            if hm(t) >= 1500:
+                st["status"] = "no entry today"
+            return
+        vix = self.c.vix()
+        if vix is not None and vix > 20:
+            st["status"] = f"VIX {vix:.1f} > 20, skipping"
+            return
+        ex = self.c.expiries("SENSEX")
+        spot = self.c.spot("SENSEX")
+        if len(ex) < 2 or not spot:
+            return
+        atm = round(spot / 100) * 100
+        c, v = self.c.bars5("SENSEX", [(atm + 500, "CE"), (atm - 500, "PE")], self.sess_start)
+        if c is None:
+            st["status"] = "waiting for recorder 5-min data"
+            return
+        if not c < v:
+            st["status"] = f"ATM±5 strangle {c:.1f} ≥ VWAP {v:.1f}, waiting"
+            return
+        exp = ex[1] if ex[0] == t.strftime("%Y-%m-%d") else ex[0]
+        for k, ot in ((atm + 3000, "CE"), (atm - 3000, "PE")):
+            n = self.c.leg("SENSEX", exp, k, ot)
+            if n:
+                self.order(n, "BUY", self.LOTS, f"hedge {ot}")
+        for k, ot in ((atm + 500, "CE"), (atm - 500, "PE")):
+            n = self.c.leg("SENSEX", exp, k, ot)
+            if not n:
+                continue
+            px = self.order(n, "SELL", self.LOTS, f"entry {ot}")
+            if px:
+                st[ot] = {"neo": n, "lots": self.LOTS, "first": px, "entry": px, "open": True, "re": 0}
+        st["status"] = f"in trade · VIX {vix if vix is not None else '?'} · {atm + 500:g}/{atm - 500:g} {exp}"
+        self.save()
+
+
+# ========================================================== CrudeoilM Vwap Straddle
+class CrudeVwapStraddle(Strategy):
+    name, und, tt_id = "CrudeoilM Vwap Straddle", "CRUDEOILM", 999356102
+    LOTS, SL_PER_LOT = 10, 600
+    sess_start = 540
+    exit_mode = "mid"                       # "Exit at market: No" on Tradetron
+
+    def fresh(self):
+        return {"done": False, "peak": 0.0, "status": "waiting for 09:30 VWAP signal", "n": 0, "halt": 1,
+                "anchor": None, "ref": None, "legs": []}
+
+    def end_hm(self, t):
+        dst = (t.month == 3 and t.day >= 10) or (4 <= t.month <= 10) or (t.month == 11 and t.day < 7)
+        return 2325 if dst else 2345
+
+    def step(self):
+        t = now_ist()
+        st = self.st
+        if st["done"] or t.weekday() >= 5:
+            return
+        x = hm(t)
+        if x >= self.end_hm(t):
+            if self.open_legs():
+                self.exit_all(f"{self.end_hm(t)} exit")
+            else:
+                st["done"] = True
+            return
+        if x < 925:
+            return
+        ex = self.c.expiries("CRUDEOILM")
+        fut = self.c.spot("CRUDEOILM")
+        if not ex or not fut:
+            st["status"] = "waiting for crude future price"
+            return
+        exp = ex[0]
+        atm = int(round(fut / 100.0)) * 100
+        # anchor CE (bought once, held till exit)
+        if x >= 930 and x < 2315 and st["anchor"] is None and time.time() - st.get("anchor_try", 0) > 60:
+            st["anchor_try"] = time.time()
+            k = int((atm + 2500 + 999) / 1000) * 1000
+            n = self.c.leg("CRUDEOILM", exp, k, "CE")
+            if n and self.order(n, "BUY", 1, "anchor CE"):
+                st["anchor"] = n
+                self.save()
+            elif not n and not st.get("anchor_warned"):
+                st["anchor_warned"] = True
+                self.log(f"anchor CE {k} not in Kotak chain yet, will keep trying")
+        # halt: stop and profit lock (on the whole strategy P&L)
+        if not self.stale():
+            p = self.pnl()
+            if st["halt"] == 1:
+                if p <= -(self.SL_PER_LOT * self.LOTS):
+                    st["halt"] = 2
+                    self.close_straddle("stop")
+                    st["status"] = f"stop ₹{self.SL_PER_LOT * self.LOTS:,} hit (P&L {p:.0f}); anchor held till close"
+                    self.log(st["status"], push=True)
+                else:
+                    st["peak"] = max(st["peak"], p)
+                    pk = st["peak"]
+                    if pk >= 750 * self.LOTS:
+                        lock = 500 * self.LOTS + int((pk - 750 * self.LOTS) / (125 * self.LOTS)) * (125 * self.LOTS)
+                        if p <= lock:
+                            st["halt"] = 2
+                            self.close_straddle("profit lock")
+                            st["status"] = f"profit lock: peak {pk:.0f}, lock {lock}, P&L {p:.0f}"
+                            self.log(st["status"], push=True)
+        if st["halt"] != 1:
+            self.save()
+            return
+        if st["legs"]:                                               # in a straddle: shift on 150-pt move
+            if abs(fut - st["ref"]) >= 150:
+                self.close_straddle(f"shift (fut {fut:.0f} vs {st['ref']:.0f})")
+                if st["n"] < 6 and x < 2315:
+                    self.sell_straddle(exp, atm, fut, "shift")
+            return
+        if st["n"] == 0 and 930 <= x < 2315:
+            c, v = self.c.bars5("CRUDEOILM", [(atm, "CE"), (atm, "PE")], self.sess_start)
+            if c is None:
+                st["status"] = "waiting for recorder 5-min data"
+                return
+            if c < v:
+                self.sell_straddle(exp, atm, fut, f"VWAP {c:.1f} < {v:.1f}")
+            else:
+                st["status"] = f"ATM {atm} straddle {c:.1f} ≥ VWAP {v:.1f}, waiting"
+
+    def sell_straddle(self, exp, atm, fut, why):
+        st = self.st
+        legs = []
+        for ot in ("CE", "PE"):
+            n = self.c.leg("CRUDEOILM", exp, atm, ot)
+            if n and self.order(n, "SELL", self.LOTS, f"entry {ot} #{st['n'] + 1}"):
+                legs.append(n)
+        st["legs"], st["ref"], st["n"] = legs, fut, st["n"] + 1
+        st["status"] = f"straddle #{st['n']} at {atm} ({why})"
+        self.save()
+
+    def close_straddle(self, why):
+        for n in self.st["legs"]:
+            self.close_leg(n, f"exit straddle ({why})")
+        self.st["legs"] = []
+        self.save()
+
+
+# ================================================================= Golden Gold Mini
+class GoldenGoldMini(Strategy):
+    name, und, tt_id = "Golden Gold Mini", "GOLDM", 999412094
+    LOTS = 1
+    entry_mode = exit_mode = "mkt"          # Market Price execution
+    sess_start = 540
+
+    def fresh(self):
+        return {"done": False, "peak": 0.0, "status": "waiting for 15:28"}
+
+    def step(self):
+        t = now_ist()
+        st = self.st
+        if st["done"] or t.weekday() >= 5:
+            return
+        x = hm(t)
+        if "CE" in st or "PE" in st:
+            for ot in ("CE", "PE"):
+                L = st.get(ot)
+                if L and L["open"]:
+                    ltp, ts = self.c.ltp(L["neo"])
+                    if ltp and time.time() - ts < 15 and ltp <= L["entry"] * 0.5:
+                        self.close_leg(L["neo"], f"target 50% {ot}")
+                        L["open"] = False
+                        self.save()
+            if not self.stale():
+                p = self.pnl()
+                st["peak"] = max(st["peak"], p)
+                if x >= 2345:
+                    self.exit_all("23:45 exit")
+                elif p <= -5000 * self.LOTS:
+                    self.exit_all(f"stop ₹5,000 hit (P&L {p:.0f})")
+            if not any(st[o]["open"] for o in ("CE", "PE") if o in st) and not self.open_legs():
+                st["done"], st["status"] = True, "both legs exited at target"
+                self.save()
+            return
+        if not (1528 <= x < 2300):
+            return
+        ex = self.c.expiries("GOLDM")
+        fut = self.c.spot("GOLDM")
+        if not ex or not fut:
+            st["status"] = "waiting for gold future price"
+            return
+        strikes = self.c.m.strikes_for("GOLDM", ex[0]) or []
+        if not strikes:
+            self.c.leg("GOLDM", ex[0], round(fut / 500) * 500, "CE")      # loads the chain
+            strikes = self.c.m.strikes_for("GOLDM", ex[0]) or []
+        if not strikes:
+            return
+        atm = min(strikes, key=lambda k: abs(k - fut))
+        for ot in ("PE", "CE"):
+            n = self.c.leg("GOLDM", ex[0], atm, ot)
+            px = n and self.order(n, "SELL", self.LOTS, f"entry {ot}")
+            if px:
+                st[ot] = {"neo": n, "entry": px, "open": True}
+        st["status"] = f"in trade · ATM {atm:g} straddle"
+        self.save()
+
+
+# ========================================================================= engine
+class Engine:
+    def __init__(self, market, desk, path, ntfy=""):
+        self.book = Book(path)
+        self.ctx = Ctx(market, desk, self.book, ntfy)
+        self.strats = [SensexStraddleV3(self.ctx), SensexVwap(self.ctx), CrudeVwapStraddle(self.ctx),
+                       GoldenGoldMini(self.ctx)]
+        en = self._kv_get()
+        for s in self.strats:
+            s.enabled = en.get(s.name, True)
+
+    def _kv_get(self):
+        try:
+            with self.book.lock:
+                r = self.book.db.execute("SELECT state FROM algo_state WHERE strat='_enabled' AND day='all'").fetchone()
+            return json.loads(r[0]) if r else {}
+        except Exception:
+            return {}
+
+    def set_enabled(self, name, on):
+        for s in self.strats:
+            if s.name == name:
+                s.enabled = bool(on)
+                self.book.event(name, "turned " + ("ON" if on else "OFF"))
+        with self.book.lock:
+            self.book.db.execute("INSERT OR REPLACE INTO algo_state VALUES ('_enabled','all',?)",
+                                 (json.dumps({s.name: s.enabled for s in self.strats}),))
+            self.book.db.commit()
+
+    def held(self):
+        out = []
+        for s in self.strats:
+            try:
+                out += s.watch()
+            except Exception:
+                pass
+        return out
+
+    def start(self):
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _loop(self):
+        while True:
+            for s in self.strats:
+                try:
+                    s.roll_day()
+                    if s.enabled:
+                        s.step()
+                    s.err = ""
+                except Exception as e:
+                    s.err = repr(e)[:200]
+                    if not getattr(s, "_last_tb", None) or time.time() - s._last_tb > 300:
+                        s._last_tb = time.time()
+                        s.log("ERROR " + traceback.format_exc()[-400:])
+            time.sleep(1)
+
+    def info(self):
+        out = []
+        for s in self.strats:
+            try:
+                d = s.info()
+                d["daily"] = self.book.daily(s.name, self.ctx.ltp)
+                out.append(d)
+            except Exception as e:
+                out.append({"name": s.name, "err": repr(e)})
+        return {"strats": out, "events": self.book.events(n=60)}

@@ -58,6 +58,7 @@ nav button{flex:1;font:inherit;font-size:11.5px;font-weight:600;border:0;backgro
 nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22px;height:22px}
 .tab{display:none}.tab.on{display:block}
 #chart{height:360px}
+.ac h3{margin:0;font-size:16px}.ac .st{font-size:12.5px;color:var(--mut);margin:4px 0 8px}.ac table{font-size:12.5px}.dbar{display:flex;align-items:flex-end;gap:3px;height:54px;margin-top:8px}.dbar i{flex:1;min-width:4px;border-radius:2px}
 .field{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
 .field:first-child{border-top:0}.field label{font-weight:600}.field small{display:block;color:var(--mut);font-weight:400;font-size:12px}
 .field input[type=number]{width:96px;font:inherit;padding:7px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);text-align:right}
@@ -156,6 +157,14 @@ nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22p
   </div>
  </section>
 
+ <!-- ALGO -->
+ <section id="t-algo" class="tab">
+  <div class="card"><b>Strategy engine · paper</b><div class="mut" style="font-size:12.5px;margin-top:4px">Copies of your live Tradetron strategies, running on Engine-1 with Kotak data. Compare with Tradetron each evening.</div>
+   <div class="grid num" id="algosum" style="grid-template-columns:repeat(2,1fr);margin-top:8px"></div></div>
+  <div id="algocards"></div>
+  <div class="card"><b>Engine log</b><div id="algolog" class="log num" style="margin-top:6px"></div></div>
+ </section>
+
  <!-- LOG -->
  <section id="t-log" class="tab">
   <div class="card"><div class="seg" id="lv"><button data-v="events" class="on">Events</button><button data-v="trades">Trade log</button></div>
@@ -168,6 +177,7 @@ nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22p
  <button data-t="pos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Positions</button>
  <button data-t="chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18l5-6 4 3 7-9"/></svg>Chart</button>
  <button data-t="risk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Risk</button>
+ <button data-t="algo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg>Algo</button>
  <button data-t="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg>Log</button>
 </nav>
 
@@ -255,6 +265,7 @@ function render(){
  if(tab==='pos')renderPos();
  if(tab==='risk')renderRisk();
  if(tab==='log')renderLog();
+ if(tab==='algo')loadAlgo();
 }
 
 function bs(legs,label,price){const j=JSON.stringify(legs).replace(/"/g,'&quot;');
@@ -392,6 +403,23 @@ async function drawChart(reset){
  if(reset)chart.timeScale().fitContent();
 }
 
+let algoAt=0;
+async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
+ const r=await fetch('/api/algo?_='+Date.now(),{cache:'no-store'});if(!r.ok)return;const A=await r.json();
+ const tot=A.strats.reduce((a,s)=>a+(s.pnl||0),0),on=A.strats.filter(s=>s.enabled).length;
+ $('algosum').innerHTML=[['Algo P&L today',inr(tot),cls(tot)],['Running',on+' of '+A.strats.length,'']].map(c=>`<div><small>${c[0]}</small><b class="${c[2]}">${c[1]}</b></div>`).join('');
+ $('algocards').innerHTML=A.strats.map(s=>{const legs=s.legs||[],d=s.daily||[],mx=Math.max(1,...d.map(x=>Math.abs(x[1])));
+  return `<div class="card ac"><div class="row" style="justify-content:space-between"><h3>${s.name}</h3>
+   <label class="sw"><input type="checkbox" ${s.enabled?'checked':''} onchange='toggleAlgo(${JSON.stringify(s.name)},this.checked)'><span></span></label></div>
+   <div class="st">${s.und} · Tradetron ${s.tt_id} · ${s.err?'<span class="r">'+s.err+'</span>':(s.status||'')}</div>
+   <div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>P&L today</small><b class="${cls(s.pnl)}">${inr(s.pnl)}</b></div><div><small>Peak</small><b>${inr(s.peak)}</b></div><div><small>Open legs</small><b>${legs.length}</b></div></div>
+   ${legs.length?`<table class="num" style="margin-top:8px"><tr><th style="text-align:left">Leg</th><th>Qty</th><th>Avg</th><th>LTP</th><th>P&L</th></tr>${legs.map(p=>`<tr><td style="text-align:left">${kfmt(p.strike)} ${p.type}</td><td class="${p.qty<0?'r':'g'}">${p.qty}</td><td>${f2(p.avg)}</td><td>${f2(p.ltp)}</td><td class="${cls(p.unreal)}">${inr(p.unreal)}</td></tr>`).join('')}</table>`:''}
+   ${d.length?`<div class="dbar" title="daily P&L">${d.map(x=>`<i style="height:${Math.max(3,Math.abs(x[1])/mx*54)}px;background:${x[1]>=0?'var(--g)':'var(--r)'}" title="${x[0]} ${inr(x[1])}"></i>`).join('')}</div><div class="mut" style="font-size:11px">Daily P&L, last ${d.length} day(s)</div>`:''}
+   ${legs.length?`<button class="btn sm red" style="margin-top:8px" onclick='algoExit(${JSON.stringify(s.name)})'>Exit this strategy</button>`:''}</div>`}).join('');
+ $('algolog').innerHTML=A.events.map(e=>`<div><span class="mut">${e.ts.slice(5,16)}</span> <b>${e.strat}</b> ${e.msg}</div>`).join('')||'<div class="mut">No events yet</div>';
+}
+function toggleAlgo(name,on){post('/api/algo/toggle',{name,on}).then(()=>{algoAt=0;loadAlgo()})}
+function algoExit(name){ask('Exit '+name,'Squares off this strategy\'s paper legs and stops it for today.',()=>post('/api/algo/exit',{name}).then(()=>{algoAt=0;loadAlgo()}))}
 load();setInterval(load,1000);setInterval(()=>drawChart(false),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 </script></body></html>

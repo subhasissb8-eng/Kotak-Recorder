@@ -42,11 +42,13 @@ class MockKotak:
 
     def option_chain(self, exchange, underlying, expiry=None, instrument_type=None, count=40):
         self._walk()
+        if instrument_type == "fut":
+            return {"data": {"fut": [{"inst": {"symbol": underlying + "FUT"}, "quote": {"ltp": f"{self.spot[underlying]:.2f}"}}]}}
         s, step, lot, seg, _ = BASE[underlying]
         exp = expiry or self.expiries(exchange, underlying)["expiries"][0]
         atm = round(self.spot[underlying] / step) * step
         calls, puts = [], []
-        for i in range(-(count // 2), count // 2):
+        for i in range(-(count // 2), count // 2 + 1):
             k = atm + i * step
             for ot, arr in (("CE", calls), ("PE", puts)):
                 tok = str(abs(hash((underlying, k, ot, exp))) % 900000 + 10000)

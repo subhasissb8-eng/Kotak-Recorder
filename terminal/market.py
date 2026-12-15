@@ -170,6 +170,7 @@ class Market:
             return {}, 0, None
         cd = d.get("common_data", {}) or {}
         lot = int(fnum(cd.get("mktLot"), 0))
+        mult = fnum(cd.get("multiplier"), 1) or 1
         cexp = cd.get("expiryDt")
         rows = {}
         for side in ("call", "put"):
@@ -197,7 +198,7 @@ class Market:
                 }
                 rows.setdefault(k, {})[ot] = row
                 self.meta[neo] = {"symbol": sym, "strike": k, "type": ot, "und": und,
-                                  "expiry": cexp, "lot": lot, "seg": neo.split("|")[0]}
+                                  "expiry": cexp, "lot": lot, "mult": mult, "seg": neo.split("|")[0]}
         return rows, lot, cexp
 
     def _refresh_quotes(self):
@@ -301,12 +302,13 @@ class Market:
         for neo, m in list(self.meta.items()):
             if m["und"] == und and m["expiry"] == expiry and m["strike"] == strike and m["type"] == otype:
                 return neo
-        r = self.c.option_chain(exchange=UNDERLYINGS[und]["fo"], underlying=und, expiry=expiry, count=80)
-        rows, _, _ = self._parse_chain(r, und)
-        leg = rows.get(strike, {}).get(otype)
-        if leg:
-            self.ltp[leg["neo"]] = (leg["ltp"], time.time())
-            return leg["neo"]
+        for count in (100, 200):
+            r = self.c.option_chain(exchange=UNDERLYINGS[und]["fo"], underlying=und, expiry=expiry, count=count)
+            rows, _, _ = self._parse_chain(r, und)
+            leg = rows.get(strike, {}).get(otype)
+            if leg:
+                self.ltp[leg["neo"]] = (leg["ltp"], time.time())
+                return leg["neo"]
         return None
 
     def strikes_for(self, und, expiry):
