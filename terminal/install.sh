@@ -49,11 +49,12 @@ sudo systemctl enable terminal >/dev/null 2>&1
 sudo systemctl restart terminal
 
 echo "5/5 Setting up HTTPS (Caddy)..."
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1
 if ! command -v caddy >/dev/null; then
-  sudo apt-get install -y -q debian-keyring debian-archive-keyring apt-transport-https curl >/dev/null
+  sudo -E apt-get install -y -q debian-keyring debian-archive-keyring apt-transport-https curl >/dev/null
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
-  sudo apt-get update -q >/dev/null && sudo apt-get install -y -q caddy >/dev/null
+  sudo -E apt-get update -q >/dev/null && sudo -E apt-get install -y -q caddy >/dev/null
 fi
 IP=$(curl -s https://checkip.amazonaws.com | tr -d '\n')
 HOST="${IP//./-}.sslip.io"
