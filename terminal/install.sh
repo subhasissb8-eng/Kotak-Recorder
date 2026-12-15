@@ -56,6 +56,7 @@ if ! command -v caddy >/dev/null; then
   curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list >/dev/null
   sudo -E apt-get update -q >/dev/null && sudo -E apt-get install -y -q caddy >/dev/null
 fi
+if sudo ufw status | grep -q "Status: active"; then sudo ufw allow 22/tcp >/dev/null; sudo ufw allow 80/tcp >/dev/null; sudo ufw allow 443/tcp >/dev/null; fi
 IP=$(curl -s https://checkip.amazonaws.com | tr -d '\n')
 HOST="${IP//./-}.sslip.io"
 echo "$HOST {
