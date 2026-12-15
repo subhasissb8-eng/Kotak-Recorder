@@ -123,7 +123,12 @@ class Market:
         r = self.c.option_chain(exchange=UNDERLYINGS[und]["fo"], underlying=und, expiry=exp, count=STRIKES)
         rows, lot, cexp = self._parse_chain(r, und)
         if not rows:
-            self.chain_err = str(r)[:200]
+            self.chain_err = "chain not readable: " + str(r)[:160]
+            try:
+                with open(os.path.join(os.path.dirname(RECORDER_DB), "chain_sample.json"), "w") as f:
+                    json.dump(r, f, default=str)
+            except Exception:
+                pass
             return
         ts = time.time()
         with self.lock:
@@ -142,28 +147,41 @@ class Market:
             threading.Thread(target=self._backfill, args=(und, cexp), daemon=True).start()
 
     def _parse_chain(self, r, und):
-        if not isinstance(r, dict) or not isinstance(r.get("data"), dict):
+        """Accepts both the documented shape and Kotak's live short-key shape."""
+        if not isinstance(r, dict):
             return {}, 0, None
-        d = r["data"]
+        d = r.get("data") if isinstance(r.get("data"), dict) else r
+        if not isinstance(d, dict) or not (d.get("call") or d.get("put")):
+            return {}, 0, None
         cd = d.get("common_data", {}) or {}
         lot = int(fnum(cd.get("mktLot"), 0))
         cexp = cd.get("expiryDt")
         rows = {}
         for side in ("call", "put"):
             for item in d.get(side) or []:
-                ins, q, oi = item.get("instrument", {}), item.get("quote", {}) or {}, item.get("openInterest", {}) or {}
-                k = fnum(ins.get("strikePrice"))
-                ot = ins.get("optionType") or ("CE" if side == "call" else "PE")
+                ins = item.get("instrument") or item.get("inst") or {}
+                q = item.get("quote") or item.get("q") or {}
+                oi = item.get("openInterest") or item.get("oi") or {}
                 neo = ins.get("neoSymbol")
+                sym = ins.get("symbol") or ins.get("trdSym") or ""
+                ot = (ins.get("optionType") or ins.get("optTp") or ("CE" if side == "call" else "PE")).upper()
+                k = 0.0
+                for key in ("strikePrice", "strike", "stkPrc", "sp", "strkPrc"):
+                    if ins.get(key) not in (None, ""):
+                        k = fnum(ins.get(key))
+                        break
+                if not k:
+                    k = strike_from_symbol(sym, und)
                 if not neo or not k:
                     continue
+                ltp = fnum(q.get("ltp", q.get("lp"))) or fnum(deep(item, ("ltp", "lp", "lastPrice")))
                 row = {
-                    "neo": neo, "symbol": ins.get("symbol", ""), "strike": k, "type": ot,
-                    "ltp": fnum(q.get("ltp")), "prev": fnum(q.get("prevClose")),
-                    "oi": fnum(oi.get("current")), "oichg": fnum(oi.get("change")),
+                    "neo": neo, "symbol": sym, "strike": k, "type": ot,
+                    "ltp": ltp, "prev": fnum(q.get("prevClose", q.get("pc"))),
+                    "oi": fnum(oi.get("current", oi.get("cur"))), "oichg": fnum(oi.get("change", oi.get("chg"))),
                 }
                 rows.setdefault(k, {})[ot] = row
-                self.meta[neo] = {"symbol": row["symbol"], "strike": k, "type": ot, "und": und,
+                self.meta[neo] = {"symbol": sym, "strike": k, "type": ot, "und": und,
                                   "expiry": cexp, "lot": lot, "seg": neo.split("|")[0]}
         return rows, lot, cexp
 
@@ -296,6 +314,31 @@ class Market:
             pass
         ltp, ts = self.price(neo)
         return (ltp, "cached") if ltp else (0, "none")
+
+
+def deep(obj, keys):
+    """First value for any of `keys` anywhere inside nested dicts."""
+    if isinstance(obj, dict):
+        for k in keys:
+            if obj.get(k) not in (None, ""):
+                return obj[k]
+        for v in obj.values():
+            r = deep(v, keys)
+            if r is not None:
+                return r
+    return None
+
+
+def strike_from_symbol(sym, und):
+    """NIFTY26D1523900CE (weekly) or NIFTY26DEC23900CE (monthly) -> 23900."""
+    if not sym.startswith(und) or sym[-2:] not in ("CE", "PE"):
+        return 0.0
+    body = sym[len(und):-2]
+    if len(body) < 5:
+        return 0.0
+    body = body[2:]                                   # year
+    body = body[3:] if body[:3].isalpha() else body[3:]  # 'DEC' or 'D15'
+    return fnum(body)
 
 
 def straddle_of(chain):
