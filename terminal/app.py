@@ -132,7 +132,7 @@ def state():
     rows = [{"strike": k, "CE": v.get("CE"), "PE": v.get("PE")} for k, v in sorted(chain.items())]
     trades, events = paper.recent(80)
     return {
-        "time": now_ist().strftime("%H:%M:%S"), "open": market_open(), "mode": "PAPER",
+        "time": now_ist().strftime("%H:%M:%S"), "open": market_open(und=und), "mode": "PAPER",
         "und": und, "unds": list(UNDERLYINGS), "expiry": exp, "sel_expiry": market.expiry,
         "expiries": market.expiries.get(und, [])[:8], "lot": lot,
         "spot": spot.get("ltp"), "prev": spot.get("prev"),
@@ -224,7 +224,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "desk-3"
+VERSION = "desk-4"
 
 
 @app.get("/api/version")

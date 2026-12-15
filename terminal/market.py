@@ -24,6 +24,8 @@ UNDERLYINGS = {
     "NIFTY": {"fo": "nse_fo", "idx": ("nse_cm", "Nifty 50"), "step": 50},
     "BANKNIFTY": {"fo": "nse_fo", "idx": ("nse_cm", "Nifty Bank"), "step": 100},
     "SENSEX": {"fo": "bse_fo", "idx": ("bse_cm", "SENSEX"), "step": 100},
+    "CRUDEOILM": {"fo": "mcx_fo", "idx": None, "step": 50, "mcx": True},
+    "GOLDM": {"fo": "mcx_fo", "idx": None, "step": 500, "mcx": True},
 }
 
 
@@ -31,11 +33,20 @@ def now_ist():
     return datetime.now(IST)
 
 
-def market_open(t=None):
+def is_mcx(und):
+    return bool(UNDERLYINGS.get(und, {}).get("mcx"))
+
+
+def market_open(t=None, und=None):
+    """NSE/BSE 09:15-15:30; MCX 09:00-23:30 (Mon-Fri)."""
     if os.environ.get("TERMINAL_FORCE_OPEN"):
         return True
     t = t or now_ist()
-    return t.weekday() < 5 and dtime(9, 15) <= t.time() <= dtime(15, 30)
+    if t.weekday() >= 5:
+        return False
+    if is_mcx(und):
+        return dtime(9, 0) <= t.time() <= dtime(23, 30)
+    return dtime(9, 15) <= t.time() <= dtime(15, 30)
 
 
 def fnum(x, default=0.0):
@@ -140,7 +151,11 @@ class Market:
                 for leg in legs.values():
                     self.ltp[leg["neo"]] = (leg["ltp"], ts)
             st = self.atm_straddle()
-            if st and market_open():
+            if st and is_mcx(und):          # MCX has no index: use the synthetic future as spot
+                prev = self.spot.get(und, {}).get("prev")
+                self.spot[und] = {"ltp": st["synth"], "prev": prev, "ts": ts}
+                self._candle(und, st["synth"])
+            if st and market_open(und=und):
                 self.straddle.setdefault((und, cexp), {})[now_ist().strftime("%H:%M")] = st["value"]
         if (und, cexp) not in self.backfilled:
             self.backfilled.add((und, cexp))
@@ -186,7 +201,7 @@ class Market:
         return rows, lot, cexp
 
     def _refresh_quotes(self):
-        idx = [(u, UNDERLYINGS[u]["idx"]) for u in UNDERLYINGS]
+        idx = [(u, UNDERLYINGS[u]["idx"]) for u in UNDERLYINGS if UNDERLYINGS[u]["idx"]]
         held = [n for n in self.held_fn() if n]
         toks = [{"instrument_token": tok, "exchange_segment": seg} for _, (seg, tok) in idx]
         toks += [{"instrument_token": n.split("|")[1], "exchange_segment": n.split("|")[0]} for n in held]
@@ -219,7 +234,7 @@ class Market:
                     self.ltp[key] = (ltp, ts)
 
     def _candle(self, und, px):
-        if not market_open():
+        if not market_open(und=und):
             return
         m = now_ist().strftime("%H:%M")
         c = self.candles.setdefault(und, {})
@@ -233,8 +248,11 @@ class Market:
     def _backfill(self, und, cexp):
         """Today's spot candles from Kotak history, today's straddle from the recorder DB."""
         today = now_ist().strftime("%Y-%m-%d")
-        seg, tok = UNDERLYINGS[und]["idx"]
+        idx = UNDERLYINGS[und]["idx"]
         try:
+            if not idx:
+                raise ValueError("no index history for MCX")
+            seg, tok = idx
             r = self.c.historical_data(neosymbol=f"{seg}|{tok}", interval="1min", from_date=today, to_date=today)
             candles = ((r or {}).get("data") or {}).get("candles") or []
             with self.lock:

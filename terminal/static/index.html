@@ -71,16 +71,17 @@ nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22p
 .sheet h3{margin:0 0 6px}.sheet .acts{margin-top:14px}.sheet .acts .btn{flex:1;padding:12px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom));z-index:60;background:#111c;color:#fff;
  padding:9px 14px;border-radius:10px;font-size:13px;max-width:92vw;display:none}
+.appsw{display:inline-flex;background:var(--soft,var(--card2));border:1px solid var(--line);border-radius:999px;padding:2px}.appsw a{font:600 12.5px -apple-system,system-ui,sans-serif;padding:5px 11px;border-radius:999px;color:var(--mut,var(--mute));text-decoration:none}.appsw a.on{background:var(--acc,var(--blu));color:#fff}
 @media(min-width:900px){main{max-width:1100px;margin:0 auto}}
 </style></head><body>
 
 <header>
  <div class="row">
   <span class="badge">PAPER</span>
-  <select id="und"></select><select id="exp"></select>
-  <a href="/desk" style="font-weight:700;color:var(--acc);text-decoration:none;padding:4px 6px">Desk</a>
+  <span class="appsw"><a class="on" href="/">Terminal</a><a href="/desk">Desk</a></span>
   <span class="clock num"><span id="dot" class="dot"></span><span id="clock">--:--:--</span></span>
  </div>
+ <div class="row" style="margin-top:6px"><select id="und"></select><select id="exp"></select></div>
  <div class="quote num">
   <div><small>Spot</small><b id="spot">—</b> <span id="chg" class="mut"></span></div>
   <div><small>Synthetic fut</small><b id="synth">—</b></div>

@@ -86,7 +86,7 @@ class Paper:
         if px <= 0:
             self.event("REJECT", f"{side} {qty} {meta['symbol']}: no price")
             return False, "no price available"
-        if not market_open():
+        if not market_open(und=meta["und"]):
             src += "/after-hours"
         t = now_ist()
         with self.lock:
@@ -262,12 +262,14 @@ class Paper:
             self.rs["peak"] = s["mtm"]
             self._save_rs()
         self.rs["stop"] = self.stop_level(self.rs["peak"])
-        if not market_open() or self.rs["tripped"]:
+        if not any(market_open(und=p["und"]) for p in open_) or self.rs["tripped"]:
             return
         # leg stop-loss: exits only the losing leg
         if self.risk["leg_sl_on"] and self.risk["leg_sl_pct"] > 0:
             f = self.risk["leg_sl_pct"] / 100
             for p in open_:
+                if not market_open(und=p["und"]):
+                    continue
                 hit = p["ltp"] >= p["avg"] * (1 + f) if p["qty"] < 0 else p["ltp"] <= p["avg"] * (1 - f)
                 if hit:
                     ok, msg = self.exit_leg(p["neo"], 1.0, "leg SL")
