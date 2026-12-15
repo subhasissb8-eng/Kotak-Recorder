@@ -1,0 +1,314 @@
+"""Live market data for the terminal, from Kotak Neo REST (consumer key only).
+
+One background thread polls:
+  * the option chain of the selected underlying/expiry (every CHAIN_EVERY s)
+  * index spot + every instrument we hold (every QUOTE_EVERY s)
+and keeps 1-min spot candles and the 1-min ATM straddle series in memory.
+"""
+import json
+import os
+import sqlite3
+import threading
+import time
+from datetime import datetime, time as dtime
+from zoneinfo import ZoneInfo
+
+IST = ZoneInfo("Asia/Kolkata")
+CHAIN_EVERY = 2.0
+QUOTE_EVERY = 1.0
+STRIKES = 40
+RECORDER_DB = "/opt/engine/data/market.db"
+
+# label -> F&O segment, index quote (segment, token), strike step
+UNDERLYINGS = {
+    "NIFTY": {"fo": "nse_fo", "idx": ("nse_cm", "Nifty 50"), "step": 50},
+    "BANKNIFTY": {"fo": "nse_fo", "idx": ("nse_cm", "Nifty Bank"), "step": 100},
+    "SENSEX": {"fo": "bse_fo", "idx": ("bse_cm", "SENSEX"), "step": 100},
+}
+
+
+def now_ist():
+    return datetime.now(IST)
+
+
+def market_open(t=None):
+    if os.environ.get("TERMINAL_FORCE_OPEN"):
+        return True
+    t = t or now_ist()
+    return t.weekday() < 5 and dtime(9, 15) <= t.time() <= dtime(15, 30)
+
+
+def fnum(x, default=0.0):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return default
+
+
+class Market:
+    def __init__(self, client, held_fn=lambda: []):
+        self.c = client
+        self.held_fn = held_fn            # returns list of neoSymbols we hold
+        self.lock = threading.RLock()
+        self.und = "NIFTY"
+        self.expiry = None                # None -> nearest
+        self.expiries = {}                # und -> [iso dates]
+        self.chain = {}                   # strike -> {"CE": row, "PE": row}
+        self.chain_ts = 0
+        self.chain_err = ""
+        self.lot = 0
+        self.chain_expiry = None
+        self.spot = {}                    # und -> {"ltp","prev","ts"}
+        self.ltp = {}                     # neoSymbol -> (ltp, ts)
+        self.meta = {}                    # neoSymbol -> instrument info
+        self.candles = {}                 # und -> {"HH:MM": [o,h,l,c]}
+        self.straddle = {}                # (und, expiry) -> {"HH:MM": value}
+        self.backfilled = set()
+        self.day = now_ist().date()
+        self.on_tick = None               # callback after each quote cycle
+        self._stop = False
+
+    # ---------------------------------------------------------------- control
+    def select(self, und, expiry=None):
+        if und not in UNDERLYINGS:
+            raise ValueError("unknown underlying")
+        with self.lock:
+            if und != self.und or expiry != self.expiry:
+                self.und, self.expiry = und, expiry
+                self.chain, self.chain_ts = {}, 0
+        self._refresh_chain()
+
+    def start(self):
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    # ---------------------------------------------------------------- polling
+    def _loop(self):
+        last_chain = last_quote = 0
+        while not self._stop:
+            t = time.time()
+            if now_ist().date() != self.day:          # new day: clear intraday series
+                with self.lock:
+                    self.day = now_ist().date()
+                    self.candles, self.straddle, self.backfilled = {}, {}, set()
+            try:
+                if t - last_chain >= CHAIN_EVERY:
+                    last_chain = t
+                    self._refresh_chain()
+                if t - last_quote >= QUOTE_EVERY:
+                    last_quote = t
+                    self._refresh_quotes()
+                    if self.on_tick:
+                        self.on_tick()
+            except Exception as e:  # never let the loop die
+                self.chain_err = f"loop: {e!r}"[:200]
+            time.sleep(0.2)
+
+    def _load_expiries(self, und):
+        if und in self.expiries:
+            return
+        try:
+            r = self.c.expiries(exchange=UNDERLYINGS[und]["fo"], underlying=und, instrument_type="option")
+            data = r.get("data", r) if isinstance(r, dict) else r
+            if isinstance(data, dict):
+                data = data.get("expiries") or data.get("expiry") or []
+            exps = sorted({str(x)[:10] for x in data if x})
+            if exps:
+                self.expiries[und] = exps
+        except Exception:
+            pass
+
+    def _refresh_chain(self):
+        und, exp = self.und, self.expiry
+        self._load_expiries(und)
+        r = self.c.option_chain(exchange=UNDERLYINGS[und]["fo"], underlying=und, expiry=exp, count=STRIKES)
+        rows, lot, cexp = self._parse_chain(r, und)
+        if not rows:
+            self.chain_err = str(r)[:200]
+            return
+        ts = time.time()
+        with self.lock:
+            if und != self.und or exp != self.expiry:
+                return                       # selection changed meanwhile
+            self.chain, self.lot, self.chain_expiry, self.chain_ts = rows, lot, cexp, ts
+            self.chain_err = ""
+            for k, legs in rows.items():
+                for leg in legs.values():
+                    self.ltp[leg["neo"]] = (leg["ltp"], ts)
+            st = self.atm_straddle()
+            if st and market_open():
+                self.straddle.setdefault((und, cexp), {})[now_ist().strftime("%H:%M")] = st["value"]
+        if (und, cexp) not in self.backfilled:
+            self.backfilled.add((und, cexp))
+            threading.Thread(target=self._backfill, args=(und, cexp), daemon=True).start()
+
+    def _parse_chain(self, r, und):
+        if not isinstance(r, dict) or not isinstance(r.get("data"), dict):
+            return {}, 0, None
+        d = r["data"]
+        cd = d.get("common_data", {}) or {}
+        lot = int(fnum(cd.get("mktLot"), 0))
+        cexp = cd.get("expiryDt")
+        rows = {}
+        for side in ("call", "put"):
+            for item in d.get(side) or []:
+                ins, q, oi = item.get("instrument", {}), item.get("quote", {}) or {}, item.get("openInterest", {}) or {}
+                k = fnum(ins.get("strikePrice"))
+                ot = ins.get("optionType") or ("CE" if side == "call" else "PE")
+                neo = ins.get("neoSymbol")
+                if not neo or not k:
+                    continue
+                row = {
+                    "neo": neo, "symbol": ins.get("symbol", ""), "strike": k, "type": ot,
+                    "ltp": fnum(q.get("ltp")), "prev": fnum(q.get("prevClose")),
+                    "oi": fnum(oi.get("current")), "oichg": fnum(oi.get("change")),
+                }
+                rows.setdefault(k, {})[ot] = row
+                self.meta[neo] = {"symbol": row["symbol"], "strike": k, "type": ot, "und": und,
+                                  "expiry": cexp, "lot": lot, "seg": neo.split("|")[0]}
+        return rows, lot, cexp
+
+    def _refresh_quotes(self):
+        idx = [(u, UNDERLYINGS[u]["idx"]) for u in UNDERLYINGS]
+        held = [n for n in self.held_fn() if n]
+        toks = [{"instrument_token": tok, "exchange_segment": seg} for _, (seg, tok) in idx]
+        toks += [{"instrument_token": n.split("|")[1], "exchange_segment": n.split("|")[0]} for n in held]
+        out = []
+        for i in range(0, len(toks), 50):
+            r = self.c.quotes(instrument_tokens=toks[i:i + 50], quote_type="all")
+            out += r if isinstance(r, list) else (r.get("data") or [] if isinstance(r, dict) else [])
+        ts = time.time()
+        keys = [f"{t['exchange_segment']}|{t['instrument_token']}" for t in toks]
+        by_key = {}
+        for q in out:
+            if isinstance(q, dict):
+                by_key[f"{q.get('exchange')}|{q.get('exchange_token')}".lower()] = q
+        with self.lock:
+            for pos, key in enumerate(keys):
+                q = by_key.get(key.lower())
+                if q is None and len(out) == len(keys) and isinstance(out[pos], dict):
+                    q = out[pos]
+                if not q:
+                    continue
+                ltp = fnum(q.get("ltp"))
+                if not ltp:
+                    continue
+                if pos < len(idx):
+                    u = idx[pos][0]
+                    prev = fnum((q.get("ohlc") or {}).get("close")) or (ltp - fnum(q.get("change")))
+                    self.spot[u] = {"ltp": ltp, "prev": prev, "ts": ts}
+                    self._candle(u, ltp)
+                else:
+                    self.ltp[key] = (ltp, ts)
+
+    def _candle(self, und, px):
+        if not market_open():
+            return
+        m = now_ist().strftime("%H:%M")
+        c = self.candles.setdefault(und, {})
+        if m in c:
+            o, h, l, _ = c[m]
+            c[m] = [o, max(h, px), min(l, px), px]
+        else:
+            c[m] = [px, px, px, px]
+
+    # -------------------------------------------------------------- backfill
+    def _backfill(self, und, cexp):
+        """Today's spot candles from Kotak history, today's straddle from the recorder DB."""
+        today = now_ist().strftime("%Y-%m-%d")
+        seg, tok = UNDERLYINGS[und]["idx"]
+        try:
+            r = self.c.historical_data(neosymbol=f"{seg}|{tok}", interval="1min", from_date=today, to_date=today)
+            candles = ((r or {}).get("data") or {}).get("candles") or []
+            with self.lock:
+                c = self.candles.setdefault(und, {})
+                for row in candles:
+                    m = str(row[0])[11:16]
+                    if m not in c:
+                        c[m] = [fnum(row[1]), fnum(row[2]), fnum(row[3]), fnum(row[4])]
+        except Exception:
+            pass
+        if not os.path.exists(RECORDER_DB):
+            return
+        try:
+            db = sqlite3.connect(f"file:{RECORDER_DB}?mode=ro", uri=True, timeout=5)
+            rows = db.execute("SELECT ts, payload FROM chain_snap WHERE label=? AND ok=1 AND ts LIKE ?",
+                              (und, today + "%")).fetchall()
+            db.close()
+        except Exception:
+            return
+        series = {}
+        for ts, payload in rows:
+            try:
+                chain, _, e = self._parse_chain(json.loads(payload), und)
+            except Exception:
+                continue
+            if cexp and e and e != cexp:
+                continue
+            st = straddle_of(chain)
+            if st:
+                series[ts[11:16]] = st["value"]
+        with self.lock:
+            s = self.straddle.setdefault((und, cexp), {})
+            for k, v in series.items():
+                s.setdefault(k, v)
+
+    # --------------------------------------------------------------- lookups
+    def price(self, neo):
+        v = self.ltp.get(neo)
+        return v if v else (0.0, 0)
+
+    def atm_straddle(self):
+        return straddle_of(self.chain)
+
+    def find(self, und, expiry, strike, otype):
+        """Instrument for und/expiry/strike/type; fetches that chain if not loaded."""
+        for neo, m in list(self.meta.items()):
+            if m["und"] == und and m["expiry"] == expiry and m["strike"] == strike and m["type"] == otype:
+                return neo
+        r = self.c.option_chain(exchange=UNDERLYINGS[und]["fo"], underlying=und, expiry=expiry, count=80)
+        rows, _, _ = self._parse_chain(r, und)
+        leg = rows.get(strike, {}).get(otype)
+        if leg:
+            self.ltp[leg["neo"]] = (leg["ltp"], time.time())
+            return leg["neo"]
+        return None
+
+    def strikes_for(self, und, expiry):
+        return sorted({m["strike"] for m in self.meta.values() if m["und"] == und and m["expiry"] == expiry})
+
+    def best_price(self, neo, side):
+        """Paper fill price: best bid for SELL, best ask for BUY; LTP if no depth."""
+        seg, tok = neo.split("|")
+        try:
+            r = self.c.quotes(instrument_tokens=[{"instrument_token": tok, "exchange_segment": seg}], quote_type="all")
+            q = r[0] if isinstance(r, list) and r else {}
+            depth = q.get("depth") or {}
+            book = depth.get("buy" if side == "SELL" else "sell") or []
+            px = fnum(book[0].get("price")) if book else 0
+            ltp = fnum(q.get("ltp"))
+            if ltp:
+                self.ltp[neo] = (ltp, time.time())
+            if px > 0:
+                return px, "depth"
+            if ltp > 0:
+                return ltp, "ltp"
+        except Exception:
+            pass
+        ltp, ts = self.price(neo)
+        return (ltp, "cached") if ltp else (0, "none")
+
+
+def straddle_of(chain):
+    """ATM = strike where |CE-PE| is smallest. Returns strike, CE, PE, value, synthetic fut."""
+    best = None
+    for k, legs in chain.items():
+        ce, pe = legs.get("CE"), legs.get("PE")
+        if not ce or not pe or ce["ltp"] <= 0 or pe["ltp"] <= 0:
+            continue
+        d = abs(ce["ltp"] - pe["ltp"])
+        if best is None or d < best[0]:
+            best = (d, k, ce["ltp"], pe["ltp"])
+    if not best:
+        return None
+    _, k, ce, pe = best
+    return {"strike": k, "ce": ce, "pe": pe, "value": round(ce + pe, 2), "synth": round(k + ce - pe, 2)}

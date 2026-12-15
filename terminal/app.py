@@ -1,0 +1,219 @@
+"""Engine-1 Trading Terminal (paper mode) - web server.
+
+Run: /opt/engine/venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8767
+Caddy in front gives HTTPS; one password (TERMINAL_PASSWORD in config/.env).
+"""
+import hashlib
+import hmac
+import os
+import time
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+
+from market import Market, market_open, now_ist, straddle_of, UNDERLYINGS
+from paper import Paper
+
+ENV_PATH = os.environ.get("ENGINE_ENV", "/opt/engine/config/.env")
+DATA_DIR = os.environ.get("ENGINE_DATA", "/opt/engine/data")
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_env():
+    env = {}
+    if os.path.exists(ENV_PATH):
+        for line in open(ENV_PATH):
+            line = line.strip()
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip()
+    return env
+
+
+ENV = load_env()
+PASSWORD = ENV.get("TERMINAL_PASSWORD", "")
+SECRET = (ENV.get("TERMINAL_SECRET") or PASSWORD or "x").encode()
+TOKEN = hmac.new(SECRET, b"terminal-ok", hashlib.sha256).hexdigest()
+
+
+def make_client():
+    if os.environ.get("TERMINAL_MOCK"):
+        from mock_kotak import MockKotak
+        return MockKotak()
+    from neo_api_client import NeoAPI
+    return NeoAPI(consumer_key=ENV["KOTAK_CONSUMER_KEY"], environment="prod")
+
+
+os.makedirs(DATA_DIR, exist_ok=True)
+market = Market(make_client())
+paper = Paper(os.path.join(DATA_DIR, "terminal.db"), market, ENV.get("NTFY_TOPIC", ""))
+market.held_fn = paper.held
+market.on_tick = paper.check_risk
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.on_event("startup")
+def _start():
+    market.start()
+    paper.event("SYS", "terminal started (paper mode)")
+
+
+# ------------------------------------------------------------------- auth
+_fails = {}
+
+
+@app.middleware("http")
+async def auth(request: Request, call_next):
+    p = request.url.path
+    if p in ("/login", "/manifest.json", "/icon.svg") or request.cookies.get("tt") == TOKEN:
+        return await call_next(request)
+    if p.startswith("/api/"):
+        return JSONResponse({"error": "login"}, status_code=401)
+    return RedirectResponse("/login")
+
+
+@app.get("/login")
+def login_page():
+    return FileResponse(os.path.join(HERE, "static", "login.html"))
+
+
+@app.post("/login")
+async def login(request: Request):
+    ip = request.client.host if request.client else "?"
+    n, t = _fails.get(ip, (0, 0))
+    if n >= 5 and time.time() - t < 600:
+        return JSONResponse({"ok": False, "error": "too many tries, wait 10 min"}, status_code=429)
+    body = await request.json()
+    if PASSWORD and hmac.compare_digest(str(body.get("password", "")), PASSWORD):
+        _fails.pop(ip, None)
+        r = JSONResponse({"ok": True})
+        r.set_cookie("tt", TOKEN, max_age=30 * 86400, httponly=True, samesite="strict",
+                     secure=not os.environ.get("TERMINAL_MOCK"))
+        return r
+    _fails[ip] = (n + 1, time.time())
+    return JSONResponse({"ok": False, "error": "wrong password"}, status_code=403)
+
+
+@app.get("/")
+def index():
+    return FileResponse(os.path.join(HERE, "static", "index.html"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/manifest.json")
+def manifest():
+    return JSONResponse({"name": "Trading Terminal", "short_name": "Terminal", "start_url": "/",
+                         "display": "standalone", "background_color": "#ffffff", "theme_color": "#1f6feb",
+                         "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml"}]})
+
+
+@app.get("/icon.svg")
+def icon():
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" '
+           'fill="#1f6feb"/><path d="M12 44 L26 30 L36 38 L52 18" stroke="#fff" stroke-width="6" fill="none" '
+           'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+    return HTMLResponse(svg, media_type="image/svg+xml")
+
+
+# -------------------------------------------------------------------- data
+@app.get("/api/state")
+def state():
+    with market.lock:
+        chain = {k: dict(v) for k, v in market.chain.items()}
+        und, lot, exp = market.und, market.lot, market.chain_expiry
+        spot = dict(market.spot.get(und, {}))
+        chain_age = round(time.time() - market.chain_ts, 1) if market.chain_ts else None
+    st = straddle_of(chain)
+    pos = paper.positions()
+    rows = [{"strike": k, "CE": v.get("CE"), "PE": v.get("PE")} for k, v in sorted(chain.items())]
+    trades, events = paper.recent(80)
+    return {
+        "time": now_ist().strftime("%H:%M:%S"), "open": market_open(), "mode": "PAPER",
+        "und": und, "unds": list(UNDERLYINGS), "expiry": exp, "sel_expiry": market.expiry,
+        "expiries": market.expiries.get(und, [])[:8], "lot": lot,
+        "spot": spot.get("ltp"), "prev": spot.get("prev"),
+        "spot_age": round(time.time() - spot["ts"], 1) if spot.get("ts") else None,
+        "chain_age": chain_age, "chain_err": market.chain_err,
+        "atm": st, "chain": rows,
+        "positions": sorted(pos.values(), key=lambda p: (p["qty"] == 0, p["und"], p["type"], p["strike"])),
+        "summary": paper.summary(pos),
+        "risk": paper.risk, "risk_state": {k: paper.rs[k] for k in ("peak", "tripped", "stop", "warn")},
+        "trades": trades, "events": events,
+    }
+
+
+@app.get("/api/candles")
+def candles(und: str = None):
+    with market.lock:
+        und = und or market.und
+        c = dict(market.candles.get(und, {}))
+        s = dict(market.straddle.get((und, market.chain_expiry), {}))
+    day = now_ist().strftime("%Y-%m-%d")
+    return {"und": und, "day": day,
+            "candles": [[m] + v for m, v in sorted(c.items())],
+            "straddle": sorted(s.items())}
+
+
+# ----------------------------------------------------------------- actions
+def result(ok, msg):
+    return JSONResponse({"ok": ok, "msg": msg}, status_code=200 if ok else 400)
+
+
+@app.post("/api/select")
+async def select(request: Request):
+    b = await request.json()
+    try:
+        market.select(b.get("und", "NIFTY"), b.get("expiry") or None)
+    except Exception as e:
+        return result(False, str(e))
+    return result(True, "ok")
+
+
+@app.post("/api/order")
+async def order(request: Request):
+    """{legs:[neo,...], side:BUY|SELL, lots:n} - one or two legs (BOTH = straddle/strangle)."""
+    b = await request.json()
+    lots = int(b.get("lots", 1))
+    if lots < 1 or lots > 50:
+        return result(False, "lots must be 1-50")
+    msgs, ok_all = [], True
+    for neo in b.get("legs", [])[:2]:
+        lot = market.meta.get(neo, {}).get("lot") or market.lot
+        ok, msg = paper.order(neo, b.get("side", ""), lots * lot, b.get("tag", "manual"))
+        ok_all &= ok
+        msgs.append(msg)
+    return result(ok_all, " | ".join(msgs))
+
+
+@app.post("/api/action")
+async def action(request: Request):
+    """{type: add|exit|move_to|away|closer, neo, lots, frac, strike, steps}"""
+    b = await request.json()
+    t, neo = b.get("type"), b.get("neo")
+    frac = 0.5 if b.get("frac") == 0.5 else 1.0
+    if t == "add":
+        return result(*paper.add(neo, int(b.get("lots", 1))))
+    if t == "exit":
+        return result(*paper.exit_leg(neo, frac))
+    if t == "move_to":
+        return result(*paper.move(neo, strike=b.get("strike"), frac=frac))
+    if t in ("away", "closer"):
+        n = max(1, int(b.get("steps", 1)))
+        return result(*paper.move(neo, steps=n if t == "away" else -n, frac=frac))
+    return result(False, "unknown action")
+
+
+@app.post("/api/exit_all")
+def exit_all():
+    return result(*paper.exit_all())
+
+
+@app.post("/api/risk")
+async def risk(request: Request):
+    paper.set_risk(await request.json())
+    return result(True, "saved")
+
+
+@app.post("/api/risk/reset")
+def risk_reset():
+    paper.reset_risk()
+    return result(True, "rules armed again")
