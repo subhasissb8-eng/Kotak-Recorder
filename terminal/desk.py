@@ -24,6 +24,12 @@ DESK = {
 }
 
 
+def clean_oi(v):
+    """Kotak sends junk (huge negative) OI for some illiquid strikes: treat as 0."""
+    x = fnum(v)
+    return x if 0 <= x < 5e9 else 0.0
+
+
 def parse_chain(r, und):
     """-> (rows{k:{CE:{...},PE:{...}}}, lot, expiry). Handles documented and live short-key shapes."""
     if not isinstance(r, dict):
@@ -49,13 +55,15 @@ def parse_chain(r, und):
             if not k:
                 continue
             ltp = fnum(q.get("ltp", q.get("lp"))) or fnum(deep(it, ("ltp", "lp", "lastPrice")))
-            cur = fnum(oi.get("current", oi.get("cur")))
+            cur = clean_oi(oi.get("current", oi.get("cur")))
             prev = oi.get("previous", oi.get("prev"))
+            prev = clean_oi(prev) if prev not in (None, "") else None
             pc = q.get("prevClose", q.get("pc"))
+            ltp = ltp if 0 <= ltp < 1e7 else 0.0
             rows.setdefault(k, {})[ot] = {
                 "neo": ins.get("neoSymbol"), "ltp": ltp, "oi": cur,
-                "oiPrev": fnum(prev) if prev not in (None, "") else None,
-                "pc": fnum(pc) if pc not in (None, "") else None,
+                "oiPrev": prev,
+                "pc": fnum(pc) if pc not in (None, "") and 0 <= fnum(pc) < 1e7 else None,
             }
     return rows, int(fnum(cd.get("mktLot"), 0)), cd.get("expiryDt")
 
@@ -102,6 +110,12 @@ class Desk:
         t, p = self.cache.get(key, (0, None))
         if p and time.time() - t < 4:
             return p
+        if not exp:
+            # after today's expiry has closed, show the next expiry instead
+            ex, t = self.expiries(und), now_ist()
+            close = "23:30" if DESK[und]["mcx"] else "15:30"
+            if ex and ex[0] == t.strftime("%Y-%m-%d") and t.strftime("%H:%M") > close and len(ex) > 1:
+                exp = ex[1]
         r = self.c.option_chain(exchange=DESK[und]["fo"], underlying=und, expiry=exp or None, count=60)
         rows, lot, cexp = parse_chain(r, und)
         if not rows:
