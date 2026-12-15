@@ -336,8 +336,10 @@ def strike_from_symbol(sym, und):
     body = sym[len(und):-2]
     if len(body) < 5:
         return 0.0
+    if len(body) > 7 and body[:2].isdigit() and body[2:5].isalpha() and body[5:7].isdigit() and und in ("CRUDEOILM", "GOLDM", "CRUDEOIL", "GOLD", "SILVERM", "NATURALGAS"):
+        return fnum(body[7:])                         # MCX: 16DEC26 + strike
     body = body[2:]                                   # year
-    body = body[3:] if body[:3].isalpha() else body[3:]  # 'DEC' or 'D15'
+    body = body[3:]                                   # 'DEC' (monthly) or 'D15' (weekly)
     return fnum(body)
 
 

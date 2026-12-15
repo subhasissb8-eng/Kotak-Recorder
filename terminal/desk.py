@@ -47,7 +47,7 @@ def parse_chain(r, und):
             sym = ins.get("symbol") or ""
             ot = "CE" if side == "call" else "PE"
             k = 0.0
-            for key in ("strikePrice", "strike", "stkPrc", "sp"):
+            for key in ("strkPrc", "strikePrice", "strike", "stkPrc", "sp"):
                 if ins.get(key) not in (None, ""):
                     k = fnum(ins[key])
                     break
