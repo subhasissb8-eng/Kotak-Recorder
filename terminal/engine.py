@@ -261,9 +261,12 @@ class Ctx:
             pv += px * (dv if dv > 0 else 1e-9)
             vv += dv if dv > 0 else 1e-9
             closes[m] = px
-        if end not in closes or vv <= 0:
+        # 5-min close = last good minute snapshot at or before the bar end (a minute can be
+        # missing when Kotak rate-limits the recorder); give up only if the whole bar is missing
+        have = [m for m in closes if end - 4 <= m <= end]
+        if not have or vv <= 0:
             return None, None
-        return closes[end], pv / vv
+        return closes[max(have)], pv / vv
 
     def spot_close(self, und, minutes, sess_start):
         """Last completed N-minute close of the index (1-min candles from Kotak or synthetic)."""
