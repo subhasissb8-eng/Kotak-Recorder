@@ -6,6 +6,7 @@ Caddy in front gives HTTPS; one password (TERMINAL_PASSWORD in config/.env).
 import hashlib
 import hmac
 import os
+import threading
 import time
 
 from fastapi import FastAPI, Request
@@ -162,6 +163,31 @@ def state():
     }
 
 
+@app.get("/api/home")
+def home():
+    """Home screen: index cards with sparklines, OI by strike for the selected chain."""
+    cards = []
+    for u, name in (("NIFTY", "Nifty 50"), ("BANKNIFTY", "Nifty Bank"), ("SENSEX", "SENSEX"), ("VIX", "India VIX")):
+        with market.lock:
+            sp = dict(market.spot.get(u, {}))
+            c = sorted(market.candles.get(u, {}).items())
+        if len(c) < 5:
+            threading.Thread(target=market.backfill_index, args=(u,), daemon=True).start()
+        closes = [v[3] for _, v in c]
+        step = max(1, len(closes) // 80)
+        cards.append({"key": u, "name": name, "ltp": sp.get("ltp"), "prev": sp.get("prev"),
+                      "spark": closes[::step] + (closes[-1:] if closes and (len(closes) - 1) % step else [])})
+    with market.lock:
+        chain = {k: dict(v) for k, v in market.chain.items()}
+        und, exp = market.und, market.chain_expiry
+    st = straddle_of(chain)
+    rows = []
+    for k, v in sorted(chain.items()):
+        ce, pe = v.get("CE") or {}, v.get("PE") or {}
+        rows.append([k, ce.get("oi") or 0, pe.get("oi") or 0, ce.get("oichg") or 0, pe.get("oichg") or 0])
+    return {"cards": cards, "und": und, "expiry": exp, "atm": st["strike"] if st else None, "oi": rows}
+
+
 @app.get("/api/candles")
 def candles(und: str = None):
     with market.lock:
@@ -263,7 +289,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "app-look-1"
+VERSION = "home-1"
 
 
 @app.get("/api/version")

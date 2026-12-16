@@ -88,7 +88,7 @@ nav button{font-size:10.5px}
 @media(min-width:900px){main{max-width:1100px;margin:0 auto}}
 
 /* ===== Engine-1 app theme ===== */
-header{position:relative!important;top:auto!important}
+header{position:sticky!important;top:0!important;border-radius:0 0 18px 18px!important;padding-bottom:11px!important}
 .mini{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;align-items:center;gap:16px;background:var(--nav);color:#fff;
  padding:calc(6px + env(safe-area-inset-top)) 14px 8px;box-shadow:0 4px 14px #13244740;transform:translateY(-110%);transition:transform .2s}
 .mini.on{transform:none}.mini .brand svg{width:26px;height:26px}.mini small{display:block;color:#9FB0D0;font-size:10.5px;font-weight:600}
@@ -106,6 +106,22 @@ header .clock{color:#C9D3E8;font-weight:600;font-size:13px}
 header select{background:#ffffff14;border:1px solid #ffffff26;color:#fff;border-radius:10px;padding:6px 8px;font-weight:700}
 header select option{color:#0F1B33}
 header .appsw{background:#ffffff14;border-color:#ffffff22}header .appsw a{color:#C9D3E8}header .appsw a.on{background:#fff;color:var(--nav)}
+.idx{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.ix{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:11px 12px 10px;display:flex;flex-direction:column;min-height:104px}
+.ix .nm{font-weight:700;font-size:13.5px}.ix .v{font-size:19px;font-weight:800;letter-spacing:-.01em;margin-top:5px}.ix .c{font-size:12px;font-weight:700}
+.ix svg{width:100%;height:30px;margin-top:6px;display:block}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 14px}
+.tile{font:inherit;border:0;background:none;color:var(--ink);font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0}
+.tile i{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:#3164F41A;color:var(--acc)}
+.tile i svg{width:24px;height:24px}.tile:active i{transform:scale(.94)}
+.pcard{background:linear-gradient(160deg,var(--nav),var(--nav2));color:#fff;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 8px 22px #13244733}
+.pcard .stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;background:#ffffff10;border-radius:12px;padding:8px 0}
+.pcard .stats div{padding:0 10px;border-left:1px solid #ffffff1a}.pcard .stats div:first-child{border-left:0}
+.pcard small{display:block;color:#9FB0D0;font-size:11.5px;font-weight:600}.pcard .stats b{font-size:15px}
+.oih{display:flex;justify-content:space-between;align-items:center}.oih b{font-size:16px;font-weight:800}
+#oichart svg{width:100%;display:block}.leg2{display:flex;gap:14px;justify-content:center;font-size:11.5px;color:var(--mut);margin-top:4px;flex-wrap:wrap}.leg2 i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.qcard{display:grid;grid-template-columns:1.25fr 1fr 1fr}.qcard>div{padding:0 9px;border-left:1px solid var(--line)}.qcard>div:first-child{border-left:0;padding-left:2px}
+.qcard small{display:block;color:var(--mut);font-size:11.5px;font-weight:600}.qcard b{font-size:15px;font-weight:800}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
 .hero small,.quote small{display:block;color:#9FB0D0;font-size:11.5px;font-weight:600}
 .hero .big{display:block;font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:#fff}
@@ -129,40 +145,52 @@ td{border-top-color:var(--line)}th{font-weight:700}
 .grid div{border-radius:11px;padding:8px}
 .leg{border-radius:14px;background:var(--soft);border-color:transparent}
 nav{background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:4px 4px env(safe-area-inset-bottom)}
-nav button{font-size:10.5px;padding:6px 0 7px;color:var(--mut)}
+nav button{font-size:11px;padding:6px 0 7px;color:var(--mut)}
 nav svg{width:40px;height:26px;padding:3px 9px;border-radius:999px;transition:background .18s}
 nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
 .tpl{border-radius:14px}.pill button{padding:8px 4px}
 .ac h3{font-size:16px;font-weight:800}
 </style></head><body>
 
-<div id="mini" class="mini num"><span class="brand"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
- <span><small id="mUnd">Spot</small><b id="mSpot">—</b></span><span><small>P&amp;L today</small><b id="mPnl">₹0</b></span>
- <button class="exitbtn sm" onclick="exitAll()">Exit all</button></div>
 <header>
  <div class="hrow">
-  <span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9" r="2.2" fill="#F5B014"/></svg>Engine-1</span>
+  <span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9" r="2.2" fill="#F5B014"/></svg><span id="ttl">Home</span></span>
   <span class="badge">Paper</span>
   <span class="clock num"><span id="dot" class="dot"></span><span id="clock">--:--:--</span></span>
  </div>
- <div class="hrow" style="margin-top:10px"><select id="und"></select><select id="exp"></select>
+ <div class="hrow" style="margin-top:9px"><select id="und"></select><select id="exp"></select>
   <span class="appsw" style="margin-left:auto"><a class="on" href="/">Terminal</a><a href="/desk">Desk</a></span></div>
- <div class="hero num">
-  <div><small>P&amp;L today</small><span id="mtm" class="big">₹0</span>
-   <div class="sub">Stop <b id="stopv">off</b><span class="sep"></span>Captured <b id="capt">—</b></div></div>
-  <button class="exitbtn" onclick="exitAll()">Exit all</button>
- </div>
- <div class="quote num">
-  <div><small>Spot</small><b id="spot">—</b><span id="chg" class="chg"></span></div>
-  <div><small>Synthetic fut</small><b id="synth">—</b></div>
-  <div><small id="atmL">ATM straddle</small><b id="atmv">—</b></div>
- </div>
 </header>
 <div id="banner" class="banner"></div>
 
 <main>
+ <!-- HOME -->
+ <section id="t-home" class="tab on">
+  <div class="idx" id="idx"></div>
+  <div class="tiles">
+   <button class="tile" onclick="go('chart')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18l5-6 4 3 7-9"/></svg></i>Chart</button>
+   <button class="tile" onclick="go('risk')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></i>Risk rules</button>
+   <button class="tile" onclick="go('log')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg></i>Trade log</button>
+   <button class="tile" onclick="location.href='/desk'"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></i>Desk</button>
+  </div>
+  <div class="pcard num">
+   <div class="hero" style="margin-top:0"><div><small>P&amp;L today</small><span id="mtm" class="big">₹0</span></div>
+    <button class="exitbtn" onclick="exitAll()">Exit all</button></div>
+   <div class="stats"><div><small>Open legs</small><b id="hOpen">0</b></div><div><small>Stop</small><b id="stopv">off</b></div><div><small>Captured</small><b id="capt">—</b></div></div>
+  </div>
+  <div class="card"><div class="oih"><b>Open interest</b><span class="mut num" id="oit" style="font-size:12px"></span></div>
+   <div class="grid num" id="oistat" style="grid-template-columns:repeat(3,1fr);margin-top:10px"></div>
+   <div id="oichart" style="margin-top:8px"></div>
+   <div class="leg2"><span><i style="background:#0E9F6E"></i>Call OI</span><span><i style="background:#E5484D"></i>Put OI</span><span>Lower bars: change today</span></div></div>
+ </section>
+
  <!-- CHAIN -->
- <section id="t-chain" class="tab on">
+ <section id="t-chain" class="tab">
+  <div class="card qcard num">
+   <div><small>Spot</small><b id="spot">—</b><span id="chg" class="chg"></span></div>
+   <div><small>Synthetic fut</small><b id="synth">—</b></div>
+   <div><small id="atmL">ATM straddle</small><b id="atmv">—</b></div>
+  </div>
   <div class="card">
    <div class="seg" id="cview">
     <button data-v="chain" class="on">Chain</button><button data-v="straddle">Straddle</button><button data-v="strangle">Strangle</button>
@@ -258,13 +286,11 @@ nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
 </main>
 
 <nav id="nav">
- <button data-t="chain" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Chain</button>
+ <button data-t="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+ <button data-t="chain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Chain</button>
  <button data-t="build"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M4 16l5-5 4 3 7-8"/><circle cx="20" cy="6" r="1.5"/></svg>Builder</button>
  <button data-t="pos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Positions</button>
- <button data-t="chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18l5-6 4 3 7-9"/></svg>Chart</button>
- <button data-t="risk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Risk</button>
  <button data-t="algo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg>Algo</button>
- <button data-t="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg>Log</button>
 </nav>
 
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="box">
@@ -275,7 +301,7 @@ nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
 
 <script>
 const $=id=>document.getElementById(id);
-let S=null, view='chain', tab='chain', nLots=1, aLots=1, mSteps=1, chartView='spot', logView='events', riskLoaded=false;
+let S=null, view='chain', nLots=1, aLots=1, mSteps=1, chartView='spot', logView='events', riskLoaded=false;
 const inr=v=>v==null?'—':(v<0?'−':'')+'₹'+Math.abs(Math.round(v)).toLocaleString('en-IN');
 const f2=v=>v==null||isNaN(v)?'—':Number(v).toFixed(2);
 const cls=v=>v>0?'g':v<0?'r':'';
@@ -295,10 +321,12 @@ function ask(title,body,go){
 function closeSheet(){$('sheet').classList.remove('on')}
 
 // ---------- selectors / tabs
-document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>{
- tab=b.dataset.t;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x===b));
- document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+tab));
- if(tab==='chart')drawChart(true); render();});
+const TTL={home:'Home',chain:'Option chain',build:'Strategy builder',pos:'Positions',algo:'Algo',chart:'Chart',risk:'Risk rules',log:'Trade log'};
+let tab='home';
+function go(t){tab=t;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));
+ document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+t));$('ttl').textContent=TTL[t]||'Engine-1';
+ window.scrollTo(0,0);if(t==='chart')drawChart(true);if(t==='home')homeAt=0;render();}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
 function segInit(id,cb){document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.toggle('on',x===b));cb(b.dataset.v)})}
 segInit('cview',v=>{view=v;render()});
@@ -336,7 +364,7 @@ function render(){
  $('synth').textContent=S.atm?kfmt(S.atm.synth):'—';
  $('atmL').textContent=S.atm?`Straddle ${kfmt(S.atm.strike)}`:'ATM straddle';
  $('atmv').textContent=S.atm?f2(S.atm.value):'—';
- const sm=S.summary;$('mtm').textContent=inr(sm.mtm);$('mtm').className='big '+cls(sm.mtm);$('mPnl').textContent=inr(sm.mtm);$('mPnl').className=cls(sm.mtm);$('mUnd').textContent=S.und;$('mSpot').textContent=S.spot?kfmt(S.spot.toFixed(1)):'—';
+ const sm=S.summary;$('mtm').textContent=inr(sm.mtm);$('mtm').className='big '+cls(sm.mtm);$('hOpen').textContent=(S.positions||[]).filter(p=>p.qty).length;
  const rs=S.risk_state;$('stopv').textContent=rs.stop==null?'off':inr(rs.stop);
  $('capt').textContent=sm.credit>0?sm.captured_pct+'%':'—';
  qtyLabel();
@@ -349,6 +377,7 @@ function render(){
  else b.className='banner';
  if(tab==='chain')renderChain();
  if(tab==='pos')renderPos();
+ if(tab==='home')loadHome();
  if(tab==='build')renderBuild();
  if(tab==='risk')renderRisk();
  if(tab==='log')renderLog();
@@ -617,7 +646,47 @@ function bPlace(){
  $('shGo').onclick=()=>{closeSheet();post('/api/basket',{tag:'builder:'+B.name,legs:B._live.map(l=>({neo:l.neo,side:l.s>0?'BUY':'SELL',lots:l.q*bL}))})};
 }
 
-addEventListener('scroll',()=>$('mini').classList.toggle('on',scrollY>230),{passive:true});
+// ---------- HOME: index cards, OI by strike
+let homeAt=0;
+function spark(v,up){if(!v||v.length<2)return '<svg viewBox="0 0 100 30"></svg>';
+ const mn=Math.min(...v),mx=Math.max(...v),r=mx-mn||1,c=up?'#0E9F6E':'#E5484D';
+ const pts=v.map((y,i)=>`${(i/(v.length-1)*100).toFixed(1)},${(28-(y-mn)/r*26).toFixed(1)}`).join(' ');
+ return `<svg viewBox="0 0 100 30" preserveAspectRatio="none"><polygon points="0,30 ${pts} 100,30" fill="${c}" opacity=".16"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
+async function loadHome(){
+ if(Date.now()-homeAt<3000)return;homeAt=Date.now();
+ let H;try{const r=await fetch('/api/home');if(!r.ok)return;H=await r.json()}catch(e){return}
+ $('idx').innerHTML=H.cards.map(c=>{const d=c.ltp&&c.prev?c.ltp-c.prev:null,up=d==null||d>=0;
+  return `<div class="ix num"><span class="nm">${c.name}</span><span class="v">${c.ltp?kfmt(c.ltp.toFixed(2)):'—'}</span>
+   <span class="c ${d==null?'mut':up?'g':'r'}">${d==null?'waiting for price':`${d>=0?'+':''}${d.toFixed(2)} (${(d/c.prev*100).toFixed(2)}%)`}</span>${spark(c.spark,up)}</div>`}).join('');
+ drawOI(H);
+}
+function drawOI(H){
+ const rows=H.oi||[],atm=H.atm;if(!rows.length||atm==null){$('oichart').innerHTML='<div class="mut" style="padding:18px 0">Open interest appears once the chain loads.</div>';return}
+ $('oit').textContent=`${H.und} · ${H.expiry||''}`;
+ const ai=rows.findIndex(r=>r[0]===atm),vis=rows.slice(Math.max(0,ai-10),ai+11);
+ const tc=rows.reduce((a,r)=>a+r[1],0),tp=rows.reduce((a,r)=>a+r[2],0);
+ const maxC=rows.reduce((a,r)=>r[1]>a[1]?r:a,rows[0]),maxP=rows.reduce((a,r)=>r[2]>a[2]?r:a,rows[0]);
+ $('oistat').innerHTML=`<div><small>PCR</small><b>${tc?(tp/tc).toFixed(2):'—'}</b></div><div><small>Max call OI</small><b class="g">${kfmt(maxC[0])}</b></div><div><small>Max put OI</small><b class="r">${kfmt(maxP[0])}</b></div>`;
+ const W=360,H1=170,H2=70,gap=18,L=34,R=6,n=vis.length,bw=(W-L-R)/n;
+ const mo=Math.max(1,...vis.map(r=>Math.max(r[1],r[2]))),mc=Math.max(1,...vis.map(r=>Math.max(Math.abs(r[3]),Math.abs(r[4]))));
+ const fmt=v=>{const a=Math.abs(v);return(v<0?'−':'')+(a>=1e7?(a/1e7).toFixed(1)+'Cr':a>=1e5?(a/1e5).toFixed(1)+'L':a>=1e3?(a/1e3).toFixed(0)+'K':a.toFixed(0))};
+ const y0=H1,c0=H1+gap+H2/2,tot=H1+gap+H2+20;
+ let s=`<svg viewBox="0 0 ${W} ${tot}">`;
+ [0.5,1].forEach(f=>{const y=y0-f*(H1-10);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-4}" y="${y+3}" font-size="9" fill="var(--mut)" text-anchor="end">${fmt(mo*f)}</text>`});
+ s+=`<text x="${L-4}" y="${c0+3}" font-size="9" fill="var(--mut)" text-anchor="end">0</text><line x1="${L}" x2="${W-R}" y1="${c0}" y2="${c0}" stroke="var(--line)"/>`;
+ vis.forEach((r,i)=>{const x=L+i*bw,w=Math.max(2,bw/2-1.5),hc=r[1]/mo*(H1-10),hp=r[2]/mo*(H1-10);
+  s+=`<rect x="${(x+1).toFixed(1)}" y="${(y0-hc).toFixed(1)}" width="${w.toFixed(1)}" height="${hc.toFixed(1)}" rx="1.5" fill="#0E9F6E"/>`;
+  s+=`<rect x="${(x+bw/2).toFixed(1)}" y="${(y0-hp).toFixed(1)}" width="${w.toFixed(1)}" height="${hp.toFixed(1)}" rx="1.5" fill="#E5484D"/>`;
+  [[r[3],'#0E9F6E',x+1],[r[4],'#E5484D',x+bw/2]].forEach(([v,c,xx])=>{const h=Math.abs(v)/mc*(H2/2-2);
+   s+=`<rect x="${xx.toFixed(1)}" y="${(v>=0?c0-h:c0).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(.5,h).toFixed(1)}" rx="1" fill="${c}" opacity=".55"/>`});
+  if(i%5===0||r[0]===atm)s+=`<text x="${(x+bw/2).toFixed(1)}" y="${tot-4}" font-size="9.5" fill="${r[0]===atm?'var(--acc)':'var(--mut)'}" font-weight="${r[0]===atm?700:500}" text-anchor="middle">${r[0]}</text>`;
+ });
+ const ax=L+vis.findIndex(r=>r[0]===atm)*bw+bw/2;
+ s+=`<line x1="${ax}" x2="${ax}" y1="6" y2="${c0+H2/2}" stroke="var(--acc)" stroke-dasharray="4 3"/><text x="${ax}" y="10" dx="4" font-size="9.5" fill="var(--acc)" font-weight="700">ATM</text>`;
+ s+=`<line x1="${L}" x2="${W-R}" y1="${y0}" y2="${y0}" stroke="var(--mut)" stroke-width=".8"/><text x="${L}" y="${H1+gap-4}" font-size="9.5" fill="var(--mut)">Change in OI today</text></svg>`;
+ $('oichart').innerHTML=s;
+}
+
 load();setInterval(load,1000);setInterval(()=>drawChart(false),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 </script></body></html>

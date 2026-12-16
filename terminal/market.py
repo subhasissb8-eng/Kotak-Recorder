@@ -203,6 +203,7 @@ class Market:
 
     def _refresh_quotes(self):
         idx = [(u, UNDERLYINGS[u]["idx"]) for u in UNDERLYINGS if UNDERLYINGS[u]["idx"]]
+        idx.append(("VIX", ("nse_cm", "India VIX")))          # Home screen card
         held = [n for n in self.held_fn() if n]
         toks = [{"instrument_token": tok, "exchange_segment": seg} for _, (seg, tok) in idx]
         toks += [{"instrument_token": n.split("|")[1], "exchange_segment": n.split("|")[0]} for n in held]
@@ -244,6 +245,26 @@ class Market:
             c[m] = [o, max(h, px), min(l, px), px]
         else:
             c[m] = [px, px, px, px]
+
+    def backfill_index(self, und):
+        """Home sparklines: today's 1-min closes for an index (NIFTY/BANKNIFTY/SENSEX/VIX), once a day."""
+        key = ("home", und, now_ist().strftime("%Y-%m-%d"))
+        if key in self.backfilled:
+            return
+        self.backfilled.add(key)
+        idx = ("nse_cm", "India VIX") if und == "VIX" else UNDERLYINGS[und]["idx"]
+        try:
+            r = self.c.historical_data(neosymbol=f"{idx[0]}|{idx[1]}", interval="1min",
+                                       from_date=now_ist().strftime("%Y-%m-%d"), to_date=now_ist().strftime("%Y-%m-%d"))
+            rows = ((r or {}).get("data") or {}).get("candles") or []
+            with self.lock:
+                c = self.candles.setdefault(und, {})
+                for row in rows:
+                    m = str(row[0])[11:16]
+                    if m not in c:
+                        c[m] = [fnum(row[1]), fnum(row[2]), fnum(row[3]), fnum(row[4])]
+        except Exception:
+            pass
 
     # -------------------------------------------------------------- backfill
     def _backfill(self, und, cexp):

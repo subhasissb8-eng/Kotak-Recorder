@@ -7,6 +7,7 @@ from datetime import date, timedelta
 BASE = {"NIFTY": (25870.0, 50, 65, "nse_fo", "Nifty 50"), "BANKNIFTY": (58900.0, 100, 30, "nse_fo", "Nifty Bank"),
         "SENSEX": (84500.0, 100, 20, "bse_fo", "SENSEX"),
         "CRUDEOILM": (5600.0, 50, 10, "mcx_fo", "-"), "GOLDM": (132000.0, 500, 1, "mcx_fo", "--")}
+VIX = [14.25]
 
 
 def ncdf(x):
@@ -56,7 +57,7 @@ class MockKotak:
                 arr.append({"instrument": {"neoSymbol": f"{seg}|{tok}", "symbol": f"{underlying}{exp}{int(k)}{ot}",
                                            "optionType": ot, "strikePrice": str(k)},
                             "quote": {"ltp": str(self._price(underlying, k, ot, exp)), "prevClose": "0"},
-                            "openInterest": {"current": random.randint(1, 9) * 100000, "change": 0}})
+                            "openInterest": {"current": (abs(hash((k, ot))) % 9 + 1) * 100000 * (2 if (ot == "CE") == (k > atm) else 1), "change": (abs(hash((k, ot, 1))) % 7 - 2) * 15000}})
         return {"data": {"common_data": {"mktLot": str(lot), "expiryDt": exp}, "call": calls, "put": puts}}
 
     def quotes(self, instrument_tokens, quote_type="all"):
@@ -65,6 +66,10 @@ class MockKotak:
         for t in instrument_tokens:
             tok, seg = t["instrument_token"], t["exchange_segment"]
             idx = [u for u, b in BASE.items() if b[4] == tok]
+            if tok == "India VIX":
+                VIX[0] = max(9.0, VIX[0] + random.uniform(-0.03, 0.03))
+                out.append({"exchange": seg, "exchange_token": tok, "ltp": f"{VIX[0]:.2f}", "ohlc": {"close": "13.92"}})
+                continue
             if idx:
                 u = idx[0]
                 out.append({"exchange": seg, "exchange_token": tok, "ltp": f"{self.spot[u]:.2f}",
@@ -77,4 +82,13 @@ class MockKotak:
         return out
 
     def historical_data(self, neosymbol, interval, from_date, to_date):
-        return {"data": {"candles": []}}
+        tok = neosymbol.split("|")[-1]
+        base = 13.9 if tok == "India VIX" else next((b[0] for b in BASE.values() if b[4] == tok), None)
+        if base is None:
+            return {"data": {"candles": []}}
+        rows, px = [], base
+        for i in range(375):
+            px *= 1 + random.gauss(0, 0.0006)
+            h, m = divmod(9 * 60 + 15 + i, 60)
+            rows.append([f"{from_date}T{h:02d}:{m:02d}:00", px, px, px, px])
+        return {"data": {"candles": rows}}
