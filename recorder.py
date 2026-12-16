@@ -28,6 +28,7 @@ WATCH = [
     ("CRUDEOILM", "mcx_fo", "CRUDEOILM", dtime(8, 59), dtime(23, 56)),
 ]
 STRIKES = 40  # strikes around ATM per chain
+WIDE = {"CRUDEOILM": 200}
 
 
 def load_env(path=ENV_PATH):
@@ -86,8 +87,11 @@ def main():
             for label, exch, und, start, end in WATCH:
                 if not in_session(now, start, end):
                     continue
+                time.sleep(0.5)          # space out calls: Kotak rate-limits bursts
                 try:
-                    data = client.option_chain(exchange=exch, underlying=und, count=STRIKES)
+                    # Kotak's crude chain is not centred on the live price (16 Dec: 3250-5250 with
+                    # crude at ~7000), so take a much wider chain there
+                    data = client.option_chain(exchange=exch, underlying=und, count=WIDE.get(label, STRIKES))
                     ok = 0 if (isinstance(data, dict) and data.get("error")) else 1
                 except Exception as e:  # network / API hiccup: record and move on
                     data, ok = {"exception": repr(e)}, 0
