@@ -3,9 +3,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Terminal">
+<meta name="apple-mobile-web-app-title" content="Engine-1">
 <link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<title>Trading Terminal</title>
+<title>Engine-1</title>
+<meta name="theme-color" content="#132447">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#14171c;--mut:#6b7280;--line:#e3e6eb;--soft:#f0f2f5;
@@ -84,25 +86,76 @@ nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22p
 #pchart svg{width:100%;height:230px;display:block}
 nav button{font-size:10.5px}
 @media(min-width:900px){main{max-width:1100px;margin:0 auto}}
+
+/* ===== Engine-1 app theme ===== */
+header{position:relative!important;top:auto!important}
+.mini{position:fixed;top:0;left:0;right:0;z-index:30;display:flex;align-items:center;gap:16px;background:var(--nav);color:#fff;
+ padding:calc(6px + env(safe-area-inset-top)) 14px 8px;box-shadow:0 4px 14px #13244740;transform:translateY(-110%);transition:transform .2s}
+.mini.on{transform:none}.mini .brand svg{width:26px;height:26px}.mini small{display:block;color:#9FB0D0;font-size:10.5px;font-weight:600}
+.mini b{font-size:15px}.mini b.g{color:#4BE0A6}.mini b.r{color:#FF7A7F}.exitbtn.sm{margin-left:auto;padding:7px 12px;font-size:13px;border-radius:10px}
+:root{--bg:#EEF1F6;--card:#fff;--ink:#0F1B33;--mut:#66728A;--line:#E1E6EE;--soft:#F3F5F9;--acc:#3164F4;--g:#0E9F6E;--gbg:#E2F6EE;--r:#E5484D;--rbg:#FDEBEC;
+ --amb:#A86A00;--ambbg:#FFF5DB;--atm:#FFF6D9;--itm:#F7F9FC;--nav:#132447;--nav2:#1B2F59}
+@media(prefers-color-scheme:dark){:root{--bg:#0B1220;--card:#141D2E;--ink:#E6EBF4;--mut:#8C98AE;--line:#22304A;--soft:#1A2538;--gbg:#0F3126;--rbg:#3A171B;
+ --ambbg:#33280F;--amb:#F5B014;--atm:#2C2814;--itm:#172133;--nav:#0F1C38;--nav2:#172A50}}
+body{font-family:Manrope,-apple-system,system-ui,sans-serif;font-feature-settings:"tnum" 1;letter-spacing:-.005em}
+header{background:linear-gradient(180deg,var(--nav),var(--nav2));color:#fff;border:0;border-radius:0 0 22px 22px;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;box-shadow:0 6px 20px #13244733}
+.hrow{display:flex;align-items:center;gap:8px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:17px;letter-spacing:-.01em}.brand svg{width:28px;height:28px}
+header .badge{background:#F5B01426;color:#FFCF5C;font-weight:700;font-size:11.5px;letter-spacing:0;border-radius:999px;padding:3px 9px}
+header .clock{color:#C9D3E8;font-weight:600;font-size:13px}
+header select{background:#ffffff14;border:1px solid #ffffff26;color:#fff;border-radius:10px;padding:6px 8px;font-weight:700}
+header select option{color:#0F1B33}
+header .appsw{background:#ffffff14;border-color:#ffffff22}header .appsw a{color:#C9D3E8}header .appsw a.on{background:#fff;color:var(--nav)}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
+.hero small,.quote small{display:block;color:#9FB0D0;font-size:11.5px;font-weight:600}
+.hero .big{display:block;font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:#fff}
+.hero .big.g{color:#4BE0A6}.hero .big.r{color:#FF7A7F}
+.hero .sub{color:#9FB0D0;font-size:12.5px;margin-top:3px}.hero .sub b{color:#fff;font-weight:700}.sep{display:inline-block;width:1px;height:10px;background:#ffffff33;margin:0 9px}
+.exitbtn{font:inherit;font-weight:700;font-size:14px;color:#fff;background:var(--r);border:0;border-radius:12px;padding:10px 16px;box-shadow:0 4px 12px #E5484D55}
+.exitbtn:active{transform:scale(.96)}
+.quote{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:0;margin-top:12px;background:#ffffff0f;border:1px solid #ffffff1a;border-radius:14px;padding:8px 4px}
+.quote>div{padding:0 9px;border-left:1px solid #ffffff1a}.quote>div:first-child{border-left:0}
+.quote b{font-size:15px;color:#fff;font-weight:700}.chg{display:block;font-size:11.5px;font-weight:600}.chg.g{color:#4BE0A6}.chg.r{color:#FF7A7F}
+.dot{width:7px;height:7px}.dot.on{background:#4BE0A6;box-shadow:0 0 0 3px #4BE0A633}
+main{padding:12px 12px}
+.card{border-radius:16px;padding:12px;margin-bottom:12px;border-color:var(--line)}
+.banner{margin:12px 12px 0;border-radius:14px;font-weight:600}
+.btn{border-radius:10px}.btn.blue{box-shadow:0 4px 12px #3164F444}
+.seg{border-radius:11px}.seg button{border-radius:9px;padding:7px 4px}
+.b,.s{border-radius:8px;font-size:12px}.b{background:#E7EEFF;color:var(--acc)}.s{background:var(--rbg);color:var(--r)}
+@media(prefers-color-scheme:dark){.b{background:#1E2D52}}
+tr.atm td{background:var(--atm);font-weight:700}tr.atm td:first-child{box-shadow:inset 3px 0 0 #F5B014}
+td{border-top-color:var(--line)}th{font-weight:700}
+.grid div{border-radius:11px;padding:8px}
+.leg{border-radius:14px;background:var(--soft);border-color:transparent}
+nav{background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:4px 4px env(safe-area-inset-bottom)}
+nav button{font-size:10.5px;padding:6px 0 7px;color:var(--mut)}
+nav svg{width:40px;height:26px;padding:3px 9px;border-radius:999px;transition:background .18s}
+nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
+.tpl{border-radius:14px}.pill button{padding:8px 4px}
+.ac h3{font-size:16px;font-weight:800}
 </style></head><body>
 
+<div id="mini" class="mini num"><span class="brand"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+ <span><small id="mUnd">Spot</small><b id="mSpot">—</b></span><span><small>P&amp;L today</small><b id="mPnl">₹0</b></span>
+ <button class="exitbtn sm" onclick="exitAll()">Exit all</button></div>
 <header>
- <div class="row">
-  <span class="badge">PAPER</span>
-  <span class="appsw"><a class="on" href="/">Terminal</a><a href="/desk">Desk</a></span>
+ <div class="hrow">
+  <span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9" r="2.2" fill="#F5B014"/></svg>Engine-1</span>
+  <span class="badge">Paper</span>
   <span class="clock num"><span id="dot" class="dot"></span><span id="clock">--:--:--</span></span>
  </div>
- <div class="row" style="margin-top:6px"><select id="und"></select><select id="exp"></select></div>
+ <div class="hrow" style="margin-top:10px"><select id="und"></select><select id="exp"></select>
+  <span class="appsw" style="margin-left:auto"><a class="on" href="/">Terminal</a><a href="/desk">Desk</a></span></div>
+ <div class="hero num">
+  <div><small>P&amp;L today</small><span id="mtm" class="big">₹0</span>
+   <div class="sub">Stop <b id="stopv">off</b><span class="sep"></span>Captured <b id="capt">—</b></div></div>
+  <button class="exitbtn" onclick="exitAll()">Exit all</button>
+ </div>
  <div class="quote num">
-  <div><small>Spot</small><b id="spot">—</b> <span id="chg" class="mut"></span></div>
+  <div><small>Spot</small><b id="spot">—</b><span id="chg" class="chg"></span></div>
   <div><small>Synthetic fut</small><b id="synth">—</b></div>
   <div><small id="atmL">ATM straddle</small><b id="atmv">—</b></div>
- </div>
- <div class="pnlbar num">
-  <div><small>P&amp;L today</small><span id="mtm" class="big">₹0</span></div>
-  <div><small>Stop</small><b id="stopv">off</b></div>
-  <div><small>Captured</small><b id="capt">—</b></div>
-  <button class="btn red" style="margin-left:auto" onclick="exitAll()">Exit all</button>
  </div>
 </header>
 <div id="banner" class="banner"></div>
@@ -279,11 +332,11 @@ function render(){
  const fresh=S.chain_age!=null&&S.chain_age<10;
  $('dot').className='dot '+(S.open?(fresh?'on':'stale'):'');
  $('spot').textContent=S.spot?kfmt(S.spot.toFixed(2)):'—';
- if(S.spot&&S.prev){const d=S.spot-S.prev;$('chg').textContent=`${d>=0?'+':''}${d.toFixed(2)} (${(d/S.prev*100).toFixed(2)}%)`;$('chg').className=cls(d)}
+ if(S.spot&&S.prev){const d=S.spot-S.prev;$('chg').textContent=`${d>=0?'+':''}${d.toFixed(2)} (${(d/S.prev*100).toFixed(2)}%)`;$('chg').className='chg '+cls(d)}
  $('synth').textContent=S.atm?kfmt(S.atm.synth):'—';
- $('atmL').textContent=S.atm?`ATM ${kfmt(S.atm.strike)} straddle`:'ATM straddle';
+ $('atmL').textContent=S.atm?`Straddle ${kfmt(S.atm.strike)}`:'ATM straddle';
  $('atmv').textContent=S.atm?f2(S.atm.value):'—';
- const sm=S.summary;$('mtm').textContent=inr(sm.mtm);$('mtm').className='big '+cls(sm.mtm);
+ const sm=S.summary;$('mtm').textContent=inr(sm.mtm);$('mtm').className='big '+cls(sm.mtm);$('mPnl').textContent=inr(sm.mtm);$('mPnl').className=cls(sm.mtm);$('mUnd').textContent=S.und;$('mSpot').textContent=S.spot?kfmt(S.spot.toFixed(1)):'—';
  const rs=S.risk_state;$('stopv').textContent=rs.stop==null?'off':inr(rs.stop);
  $('capt').textContent=sm.credit>0?sm.captured_pct+'%':'—';
  qtyLabel();
@@ -564,6 +617,7 @@ function bPlace(){
  $('shGo').onclick=()=>{closeSheet();post('/api/basket',{tag:'builder:'+B.name,legs:B._live.map(l=>({neo:l.neo,side:l.s>0?'BUY':'SELL',lots:l.q*bL}))})};
 }
 
+addEventListener('scroll',()=>$('mini').classList.toggle('on',scrollY>230),{passive:true});
 load();setInterval(load,1000);setInterval(()=>drawChart(false),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 </script></body></html>

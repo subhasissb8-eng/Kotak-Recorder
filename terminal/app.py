@@ -263,7 +263,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "builder-1"
+VERSION = "app-look-1"
 
 
 @app.get("/api/version")

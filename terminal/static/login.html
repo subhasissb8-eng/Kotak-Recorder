@@ -2,24 +2,31 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Terminal">
+<meta name="apple-mobile-web-app-title" content="Engine-1"><meta name="theme-color" content="#132447">
 <link rel="manifest" href="/manifest.json"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<title>Terminal · Login</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<title>Engine-1 · Sign in</title>
 <style>
-:root{color-scheme:light dark;--bg:#f6f7f9;--card:#fff;--ink:#14171c;--mut:#6b7280;--acc:#1f6feb;--line:#e3e6eb}
-@media(prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#171b22;--ink:#e8ebf0;--mut:#8b94a3;--line:#2a313c}}
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif}
-form{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px;width:min(88vw,340px)}
-h1{font-size:20px;margin:0 0 4px}p{color:var(--mut);margin:0 0 18px;font-size:14px}
-input{width:100%;box-sizing:border-box;font-size:17px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
-button{margin-top:14px;width:100%;padding:13px;font-size:16px;font-weight:600;border:0;border-radius:10px;background:var(--acc);color:#fff}
-#e{color:#d1242f;font-size:14px;min-height:18px;margin-top:10px}
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;
+ background:radial-gradient(120% 70% at 50% 0%,#24407A 0%,#132447 55%,#0B1630 100%);color:#fff;font:16px Manrope,-apple-system,system-ui,sans-serif;padding:24px;box-sizing:border-box}
+.logo{display:flex;flex-direction:column;align-items:center;gap:12px}.logo svg{width:68px;height:68px;filter:drop-shadow(0 10px 24px #3164F466)}
+h1{font-size:28px;font-weight:800;letter-spacing:-.02em;margin:0}.tag{color:#9FB0D0;font-size:14px;margin:-6px 0 0}
+form{width:min(88vw,340px);background:#ffffff10;border:1px solid #ffffff22;border-radius:20px;padding:20px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+input{width:100%;box-sizing:border-box;font:inherit;font-size:17px;padding:13px 14px;border:1px solid #ffffff2e;border-radius:12px;background:#0B1630aa;color:#fff;outline:none}
+input:focus{border-color:#3164F4;box-shadow:0 0 0 3px #3164F455}
+button{margin-top:12px;width:100%;padding:14px;font:inherit;font-size:16px;font-weight:700;border:0;border-radius:12px;background:#3164F4;color:#fff;box-shadow:0 8px 20px #3164F455}
+button:active{transform:scale(.98)}
+#e{color:#FF7A7F;font-size:14px;min-height:18px;margin-top:10px;text-align:center}
+.foot{color:#7F92B6;font-size:12.5px}
 </style></head><body>
-<form id="f"><h1>Trading Terminal</h1><p>Engine-1 · paper mode</p>
-<input id="p" type="password" placeholder="Password" autocomplete="current-password" autofocus>
-<button>Open terminal</button><div id="e"></div></form>
+<div class="logo"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9" r="2.2" fill="#F5B014"/></svg>
+<h1>Engine-1</h1><p class="tag">Your own trading terminal</p></div>
+<form id="f"><input id="p" type="password" placeholder="Password" autocomplete="current-password" autofocus>
+<button>Sign in</button><div id="e"></div></form>
+<div class="foot">Paper mode · Kotak Neo</div>
 <script>
 f.onsubmit=async e=>{e.preventDefault();
  const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p.value})});
- const j=await r.json(); if(j.ok) location.href='/'; else document.getElementById('e').textContent=j.error||'error';};
+ const j=await r.json(); if(j.ok) location.href='/'; else document.getElementById('e').textContent=j.error||'Wrong password. Try again.';};
 </script></body></html>
