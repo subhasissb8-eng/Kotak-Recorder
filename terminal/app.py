@@ -205,6 +205,29 @@ async def order(request: Request):
     return result(ok_all, " | ".join(msgs))
 
 
+@app.post("/api/basket")
+async def basket(request: Request):
+    """Strategy Builder: {legs:[{neo, side, lots}], tag} - up to 6 legs, buys filled before sells."""
+    b = await request.json()
+    legs = b.get("legs") or []
+    if not legs or len(legs) > 6:
+        return result(False, "basket needs 1-6 legs")
+    for lg in legs:
+        if lg.get("neo") not in market.meta:
+            return result(False, "unknown instrument in basket")
+        if str(lg.get("side", "")).upper() not in ("BUY", "SELL") or not 1 <= int(lg.get("lots", 0)) <= 50:
+            return result(False, "bad side or lots (1-50)")
+    tag = str(b.get("tag") or "builder")[:40]
+    legs = sorted(legs, key=lambda lg: str(lg["side"]).upper() != "BUY")   # hedges first
+    msgs, ok_all = [], True
+    for lg in legs:
+        lot = market.meta[lg["neo"]].get("lot") or market.lot
+        ok, msg = paper.order(lg["neo"], lg["side"], int(lg["lots"]) * lot, tag)
+        ok_all &= ok
+        msgs.append(msg)
+    return result(ok_all, f"{len(msgs)} legs: " + " | ".join(msgs))
+
+
 @app.post("/api/action")
 async def action(request: Request):
     """{type: add|exit|move_to|away|closer, neo, lots, frac, strike, steps}"""
@@ -240,7 +263,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "algo-5"
+VERSION = "builder-1"
 
 
 @app.get("/api/version")

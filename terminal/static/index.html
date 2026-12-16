@@ -73,6 +73,16 @@ nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22p
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom));z-index:60;background:#111c;color:#fff;
  padding:9px 14px;border-radius:10px;font-size:13px;max-width:92vw;display:none}
 .appsw{display:inline-flex;background:var(--soft,var(--card2));border:1px solid var(--line);border-radius:999px;padding:2px}.appsw a{font:600 12.5px -apple-system,system-ui,sans-serif;padding:5px 11px;border-radius:999px;color:var(--mut,var(--mute));text-decoration:none}.appsw a.on{background:var(--acc,var(--blu));color:#fff}
+.tpls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.tpl{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 4px 9px;text-align:center;font:inherit;color:var(--ink);font-size:12.5px;font-weight:600}
+.tpl:active{transform:scale(.97)}.tpl svg{display:block;margin:0 auto 4px;width:84px;height:62px}
+.pill{display:flex;gap:6px}.pill button{flex:1;font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:7px 4px;background:var(--card);color:var(--mut)}
+.pill button.on.bull{background:#12a84a;border-color:#12a84a;color:#fff}.pill button.on.bear{background:var(--r);border-color:var(--r);color:#fff}.pill button.on.neu{background:var(--acc);border-color:var(--acc);color:#fff}
+.bleg{display:flex;align-items:center;gap:6px;padding:7px 0;border-top:1px solid var(--line)}.bleg:first-child{border-top:0}
+.bleg .sd{font:inherit;font-weight:700;font-size:12px;border:0;border-radius:6px;width:30px;height:28px;color:#fff}
+.bleg .k{flex:1;font-weight:700}.bleg .px{width:62px;text-align:right}.bleg .x{font:inherit;border:0;background:none;color:var(--mut);font-size:18px;width:26px}
+#pchart svg{width:100%;height:230px;display:block}
+nav button{font-size:10.5px}
 @media(min-width:900px){main{max-width:1100px;margin:0 auto}}
 </style></head><body>
 
@@ -111,6 +121,28 @@ nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22p
    </div>
   </div>
   <div class="card" style="padding:4px 4px"><table class="num" id="ctab"></table></div>
+ </section>
+
+ <!-- BUILDER -->
+ <section id="t-build" class="tab">
+  <div id="bpick">
+   <div class="card"><b>Strategy Builder</b> <span class="mut" style="font-size:12.5px">· pick a template, it loads at live strikes</span>
+    <div class="pill" id="bdir" style="margin-top:10px"><button data-v="bull" class="bull on">↑ Bullish</button><button data-v="bear" class="bear">↓ Bearish</button><button data-v="neu" class="neu">↔ Neutral</button></div>
+    <div class="tpls" id="tpls"></div></div>
+  </div>
+  <div id="bedit" style="display:none">
+   <div class="card">
+    <div class="row" style="justify-content:space-between"><button class="btn sm" onclick="bBack()">‹ Templates</button><b id="bname"></b></div>
+    <div class="row" style="margin-top:9px;justify-content:space-between;flex-wrap:wrap;gap:8px">
+     <span>Lots <span class="step"><button onclick="bLots(-1)">−</button><span id="blots">1</span><button onclick="bLots(1)">+</button></span></span>
+     <span>Width <span class="step"><button onclick="bWidth(-1)">−</button><span id="bwid">2</span><button onclick="bWidth(1)">+</button></span> <span class="mut" id="bwpts"></span></span>
+    </div>
+   </div>
+   <div class="card"><div id="blegs"></div></div>
+   <div class="card"><div class="grid num" id="bstats" style="grid-template-columns:repeat(2,1fr)"></div></div>
+   <div class="card"><div class="row" style="justify-content:space-between"><b>Payoff at expiry</b><span class="mut num" id="bexp" style="font-size:12px"></span></div><div id="pchart"></div></div>
+   <button class="btn blue" style="width:100%;padding:12px;margin-bottom:10px" id="bgo" onclick="bPlace()">Place paper basket</button>
+  </div>
  </section>
 
  <!-- POSITIONS -->
@@ -174,6 +206,7 @@ nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22p
 
 <nav id="nav">
  <button data-t="chain" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Chain</button>
+ <button data-t="build"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M4 16l5-5 4 3 7-8"/><circle cx="20" cy="6" r="1.5"/></svg>Builder</button>
  <button data-t="pos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Positions</button>
  <button data-t="chart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18l5-6 4 3 7-9"/></svg>Chart</button>
  <button data-t="risk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Risk</button>
@@ -263,6 +296,7 @@ function render(){
  else b.className='banner';
  if(tab==='chain')renderChain();
  if(tab==='pos')renderPos();
+ if(tab==='build')renderBuild();
  if(tab==='risk')renderRisk();
  if(tab==='log')renderLog();
  if(tab==='algo')loadAlgo();
@@ -420,6 +454,116 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
 }
 function toggleAlgo(name,on){post('/api/algo/toggle',{name,on}).then(()=>{algoAt=0;loadAlgo()})}
 function algoExit(name){ask('Exit '+name,'Squares off this strategy\'s paper legs and stops it for today.',()=>post('/api/algo/exit',{name}).then(()=>{algoAt=0;loadAlgo()}))}
+// ---------- STRATEGY BUILDER (templates -> live legs -> payoff -> paper basket)
+// leg = [side(+1 buy/-1 sell), type, offset in "width" units from ATM, ratio]
+const TPL={
+ bull:[['Long Call',[[1,'CE',0,1]]],['Short Put',[[-1,'PE',0,1]]],['Bull Call Spread',[[1,'CE',0,1],[-1,'CE',1,1]]],
+  ['Bull Put Spread',[[-1,'PE',0,1],[1,'PE',-1,1]]],['Bull Ratio Back Spread',[[-1,'CE',0,1],[1,'CE',1,2]]],
+  ['Long Synthetic',[[1,'CE',0,1],[-1,'PE',0,1]]],['Range Forward',[[1,'CE',1,1],[-1,'PE',-1,1]]],
+  ['Bullish Butterfly',[[1,'CE',0,1],[-1,'CE',1,2],[1,'CE',2,1]]],['Bullish Condor',[[1,'CE',0,1],[-1,'CE',1,1],[-1,'CE',2,1],[1,'CE',3,1]]]],
+ bear:[['Long Put',[[1,'PE',0,1]]],['Short Call',[[-1,'CE',0,1]]],['Bear Put Spread',[[1,'PE',0,1],[-1,'PE',-1,1]]],
+  ['Bear Call Spread',[[-1,'CE',0,1],[1,'CE',1,1]]],['Bear Ratio Back Spread',[[-1,'PE',0,1],[1,'PE',-1,2]]],
+  ['Short Synthetic',[[-1,'CE',0,1],[1,'PE',0,1]]],['Risk Reversal',[[1,'PE',-1,1],[-1,'CE',1,1]]],
+  ['Bearish Butterfly',[[1,'PE',0,1],[-1,'PE',-1,2],[1,'PE',-2,1]]],['Bearish Condor',[[1,'PE',0,1],[-1,'PE',-1,1],[-1,'PE',-2,1],[1,'PE',-3,1]]]],
+ neu:[['Short Straddle',[[-1,'CE',0,1],[-1,'PE',0,1]]],['Short Strangle',[[-1,'CE',1,1],[-1,'PE',-1,1]]],
+  ['Short Iron Fly',[[-1,'CE',0,1],[-1,'PE',0,1],[1,'CE',2,1],[1,'PE',-2,1]]],['Short Iron Condor',[[-1,'CE',1,1],[-1,'PE',-1,1],[1,'CE',2,1],[1,'PE',-2,1]]],
+  ['Long Straddle',[[1,'CE',0,1],[1,'PE',0,1]]],['Long Strangle',[[1,'CE',1,1],[1,'PE',-1,1]]],
+  ['Jade Lizard',[[-1,'PE',-1,1],[-1,'CE',1,1],[1,'CE',2,1]]],['Call Ratio Spread',[[1,'CE',0,1],[-1,'CE',1,2]]],
+  ['Put Ratio Spread',[[1,'PE',0,1],[-1,'PE',-1,2]]]]};
+let bDir='bull', B=null, bW=null, bL=1, bUnd=null;
+
+function payoffAt(legs,x){let v=0;for(const l of legs){const iv=l.t==='CE'?Math.max(0,x-l.k):Math.max(0,l.k-x);v+=l.s*l.q*(iv-l.px)}return v}
+function paySvg(legs,xs,o){ // generic payoff drawing; o={w,h,y0pad,spot,marks,mini}
+ const W=o.w,H=o.h,ys=xs.map(x=>payoffAt(legs,x));
+ let mx=Math.max(...ys,0),mn=Math.min(...ys,0);if(mx===mn){mx+=1;mn-=1}
+ const pl=o.mini?6:4,pr=o.mini?6:4,pt=o.mini?6:14,pb=o.mini?6:20;
+ const X=x=>pl+(x-xs[0])/(xs[xs.length-1]-xs[0])*(W-pl-pr),Y=y=>pt+(mx-y)/(mx-mn)*(H-pt-pb),y0=Y(0);
+ const line=xs.map((x,i)=>`${X(x).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join(' ');
+ const area=`${X(xs[0]).toFixed(1)},${y0} ${line} ${X(xs[xs.length-1]).toFixed(1)},${y0}`;
+ const u='c'+Math.random().toString(36).slice(2,8),g='#1fa855',r='#e0483e';
+ let s=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><clipPath id="${u}a"><rect x="0" y="0" width="${W}" height="${y0}"/></clipPath><clipPath id="${u}b"><rect x="0" y="${y0}" width="${W}" height="${H}"/></clipPath></defs>`;
+ if(o.mini)s+=`<line x1="${pl}" y1="2" x2="${pl}" y2="${H-2}" stroke="#9aa3ae" stroke-width="1"/><line x1="${pl}" y1="${H-3}" x2="${W-2}" y2="${H-3}" stroke="#9aa3ae" stroke-width="1"/>`;
+ s+=`<polygon points="${area}" fill="${g}" opacity=".22" clip-path="url(#${u}a)"/><polygon points="${area}" fill="${r}" opacity=".22" clip-path="url(#${u}b)"/>`;
+ s+=`<line x1="${pl}" y1="${y0}" x2="${W-pr}" y2="${y0}" stroke="#9aa3ae" stroke-width="${o.mini?.6:1}"/>`;
+ if(o.spot){const sx=X(o.spot);s+=`<line x1="${sx}" y1="${pt-8}" x2="${sx}" y2="${H-pb}" stroke="#1f6feb" stroke-dasharray="4 3"/><text x="${sx}" y="${pt-3}" font-size="10" fill="#1f6feb" text-anchor="middle">Spot ${kfmt(o.spot.toFixed(0))}</text>`}
+ (o.marks||[]).forEach(m=>{const mxp=X(m);s+=`<circle cx="${mxp}" cy="${y0}" r="3" fill="#b26b00"/><text x="${mxp}" y="${H-6}" font-size="10" fill="#b26b00" text-anchor="middle">${kfmt(m.toFixed(0))}</text>`});
+ s+=`<polyline points="${line}" fill="none" stroke="${g}" stroke-width="${o.mini?2:2.2}" clip-path="url(#${u}a)"/><polyline points="${line}" fill="none" stroke="${r}" stroke-width="${o.mini?2:2.2}" clip-path="url(#${u}b)"/>`;
+ if(!o.mini){s+=`<text x="${W-pr}" y="${pt+9}" font-size="10" fill="#118a3e" text-anchor="end">${inr(mx)}</text><text x="${W-pr}" y="${H-pb-3}" font-size="10" fill="#d1242f" text-anchor="end">${mn<0?inr(mn):''}</text>`}
+ return s+'</svg>';
+}
+function miniIcon(spec){ // toy market: spot 100, strikes 4 apart, rough premiums
+ const legs=spec.map(([s,t,o,q])=>{const k=100+o*4,iv=t==='CE'?Math.max(0,100-k):Math.max(0,k-100);return{s,t,k,q,px:iv+2.2*Math.exp(-Math.abs(k-100)/6)}});
+ const ks=legs.map(l=>l.k),lo=Math.min(...ks,100)-9,hi=Math.max(...ks,100)+9,xs=[];for(let x=lo;x<=hi;x+=0.25)xs.push(x);
+ return paySvg(legs,xs,{w:84,h:62,mini:true});
+}
+function renderTpls(){$('tpls').innerHTML=TPL[bDir].map(([n,sp],i)=>`<button class="tpl" onclick="bPick('${bDir}',${i})">${miniIcon(sp)}${n}</button>`).join('')}
+document.querySelectorAll('#bdir button').forEach(b=>b.onclick=()=>{bDir=b.dataset.v;document.querySelectorAll('#bdir button').forEach(x=>x.classList.toggle('on',x===b));renderTpls()});
+renderTpls();
+
+function chainStep(){const ks=(S.chain||[]).map(r=>r.strike).sort((a,b)=>a-b),d=[];for(let i=1;i<ks.length;i++)d.push(ks[i]-ks[i-1]);d.sort((a,b)=>a-b);return d[Math.floor(d.length/2)]||50}
+function rowAt(k){return(S.chain||[]).find(r=>Math.abs(r.strike-k)<1e-6)}
+function bPick(dir,i){
+ if(!S||!S.atm||!(S.chain||[]).length){toast('Chain not loaded yet');return}
+ const [name,spec]=TPL[dir][i],st=chainStep();
+ if(bW==null||bUnd!==S.und)bW=Math.max(1,Math.round((S.spot||S.atm.strike)*0.004/st));
+ bUnd=S.und;B={name,spec,legs:spec.map(([s,t,o,q])=>({s,t,o,q,k:S.atm.strike+o*bW*st}))};
+ $('bpick').style.display='none';$('bedit').style.display='block';window.scrollTo(0,0);renderBuild();
+}
+function bBack(){B=null;$('bpick').style.display='block';$('bedit').style.display='none'}
+function bLots(d){bL=Math.max(1,Math.min(50,bL+d));renderBuild()}
+function bWidth(d){if(!B)return;bW=Math.max(1,Math.min(20,bW+d));const st=chainStep();B.legs.forEach(l=>{if(l.o!=null)l.k=S.atm.strike+l.o*bW*st});renderBuild()}
+function bMove(i,d){const l=B.legs[i];l.k+=d*chainStep();l.o=null;renderBuild()}
+function bFlip(i){B.legs[i].s*=-1;renderBuild()}
+function bDel(i){B.legs.splice(i,1);if(!B.legs.length)bBack();else renderBuild()}
+
+function renderBuild(){
+ if(!B||!S)return;
+ if(S.und!==bUnd){bBack();toast('Instrument changed: pick the template again');return}
+ const lot=S.lot||1,st=chainStep();
+ $('bname').textContent=B.name;$('blots').textContent=bL;$('bwid').textContent=bW;$('bwpts').textContent=`= ${kfmt(bW*st)} pts`;
+ $('bexp').textContent=S.expiry?`${S.und} · exp ${S.expiry}`:S.und;
+ let ok=true;
+ const legs=B.legs.map(l=>{const r=rowAt(l.k),c=r&&r[l.t];if(!c||!c.neo||!(c.ltp>0))ok=false;return{...l,neo:c&&c.neo,px:c?c.ltp:0}});
+ $('blegs').innerHTML=legs.map((l,i)=>`<div class="bleg num">
+  <button class="sd" style="background:${l.s>0?'#2a7de1':'#d94848'}" onclick="bFlip(${i})">${l.s>0?'B':'S'}</button>
+  <span class="step"><button onclick="bMove(${i},-1)">−</button></span>
+  <span class="k">${kfmt(l.k)} ${l.t}${l.q>1?` <span class="mut">×${l.q}</span>`:''}<div class="mut" style="font-size:11.5px;font-weight:400">${l.q*bL} lot${l.q*bL>1?'s':''} · ${l.q*bL*lot} qty</div></span>
+  <span class="step"><button onclick="bMove(${i},1)">+</button></span>
+  <span class="px">${l.neo&&l.px>0?f2(l.px):'<span class="r">n/a</span>'}</span>
+  <button class="x" onclick="bDel(${i})">×</button></div>`).join('')
+  +`<div class="mut" style="font-size:11.5px;margin-top:6px">Tap B/S to flip · −/+ moves one strike · prices are LTP, paper fills use bid/ask</div>`;
+ const m=bL*lot; // rupees per point per ratio unit
+ const sc=legs.map(l=>({...l,q:l.q*m}));
+ const ks=sc.map(l=>l.k),spot=S.spot||S.atm.synth||S.atm.strike;
+ const span=Math.max(spot*0.05,(Math.max(...ks)-Math.min(...ks))*1.2);
+ const lo=Math.max(0,Math.min(...ks,spot)-span*0.6),hi=Math.max(...ks,spot)+span*0.6,xs=[];
+ for(let i=0;i<=240;i++)xs.push(lo+(hi-lo)*i/240);
+ ks.forEach(k=>{if(k>lo&&k<hi)xs.push(k)});xs.sort((a,b)=>a-b);
+ // stats over a wide grid (0 .. 3x) for max profit / loss and breakevens
+ const wide=[0];for(let i=1;i<=1200;i++)wide.push(spot*3*i/1200);ks.forEach(k=>wide.push(k));wide.sort((a,b)=>a-b);
+ const wy=wide.map(x=>payoffAt(sc,x));
+ const slope=sc.filter(l=>l.t==='CE').reduce((a,l)=>a+l.s*l.q,0);
+ const maxP=slope>0?null:Math.max(...wy),maxL=slope<0?null:Math.min(...wy);
+ const be=[];for(let i=1;i<wide.length;i++){const a=wy[i-1],b=wy[i];if(a===0&&i>1&&wy[i-2]!==0)be.push(wide[i-1]);else if(a*b<0)be.push(wide[i-1]+(wide[i]-wide[i-1])*(-a)/(b-a))}
+ const net=-sc.reduce((a,l)=>a+l.s*l.q*l.px,0);
+ const rr=maxP!=null&&maxL!=null&&maxL<0?(maxP/-maxL).toFixed(2):'—';
+ $('bstats').innerHTML=`<div><small>Max profit</small><b class="g">${maxP==null?'Unlimited':inr(maxP)}</b></div>
+  <div><small>Max loss</small><b class="r">${maxL==null?'Unlimited':inr(maxL)}</b></div>
+  <div><small>Breakeven${be.length>1?'s':''}</small><b>${be.length?be.map(x=>kfmt(x.toFixed(0))).join(' · '):'—'}</b></div>
+  <div><small>${net>=0?'Net credit':'Net debit'}</small><b class="${net>=0?'g':'r'}">${inr(Math.abs(net))}</b></div>
+  <div><small>Reward : risk</small><b>${rr}</b></div><div><small>Now at spot</small><b class="${cls(payoffAt(sc,spot))}">${inr(payoffAt(sc,spot))}</b><small>if expired here</small></div>`;
+ $('pchart').innerHTML=paySvg(sc,xs,{w:360,h:230,spot,marks:be.filter(x=>x>lo&&x<hi)});
+ $('bgo').disabled=!ok;$('bgo').style.opacity=ok?1:.5;
+ $('bgo').textContent=ok?`Place paper basket · ${legs.length} leg${legs.length>1?'s':''}`:'A strike is outside the chain: move it';
+ B._live=legs;
+}
+function bPlace(){
+ if(!B||!B._live)return;const lot=S.lot||1;
+ const rows=B._live.map(l=>`${l.s>0?'BUY':'SELL'} ${l.q*bL} lot${l.q*bL>1?'s':''} ${kfmt(l.k)} ${l.t} ~${f2(l.px)}`).join('<br>');
+ $('shT').textContent='Place '+B.name;$('shB').innerHTML=rows+'<br><br>Paper basket: buys fill first, then sells.';$('sheet').classList.add('on');
+ $('shGo').onclick=()=>{closeSheet();post('/api/basket',{tag:'builder:'+B.name,legs:B._live.map(l=>({neo:l.neo,side:l.s>0?'BUY':'SELL',lots:l.q*bL}))})};
+}
+
 load();setInterval(load,1000);setInterval(()=>drawChart(false),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
 </script></body></html>
