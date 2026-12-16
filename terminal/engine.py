@@ -133,6 +133,7 @@ class Ctx:
         self.m, self.d, self.book, self.ntfy = market, desk, book, ntfy
         self._exp = {}
         self._fut = {}
+        self._futk = {}
         self._vix = (0, None)
 
     # -- expiries
@@ -161,9 +162,15 @@ class Ctx:
         if UNDERLYINGS[und].get("idx"):
             s = self.m.spot.get(und)
             return s["ltp"] if s and time.time() - s["ts"] < 30 else None
+        # MCX: synthetic future from the recorder first (no extra Kotak call);
+        # Kotak's future quote only as a backup, at most once a minute (rate limit).
         t, v = self._fut.get(und, (0, None))
-        if time.time() - t > 2:
-            v = self.d.spot(und) or self.synth(und) or v
+        if time.time() - t > 5:
+            s = self.synth(und)
+            if not s and time.time() - self._futk.get(und, 0) > 60:
+                self._futk[und] = time.time()
+                s = self.d.spot(und)
+            v = s or v
             self._fut[und] = (time.time(), v)
         return v
 
@@ -581,7 +588,7 @@ class CrudeVwapStraddle(Strategy):
         exp = ex[0]
         atm = int(round(fut / 100.0)) * 100
         # anchor CE (bought once, held till exit)
-        if x >= 930 and x < 2315 and st["anchor"] is None and time.time() - st.get("anchor_try", 0) > 60:
+        if x >= 930 and x < 2315 and st["anchor"] is None and time.time() - st.get("anchor_try", 0) > 300:
             st["anchor_try"] = time.time()
             k = int((atm + 2500 + 999) / 1000) * 1000
             n = self.c.leg("CRUDEOILM", exp, k, "CE")
