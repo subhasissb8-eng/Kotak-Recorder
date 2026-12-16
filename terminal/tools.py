@@ -64,6 +64,9 @@ class Tools:
         def col(j):
             return [[(m[2].get(k) or (None,) * 4)[j] for k in ks] for m in mins]
 
-        return {"und": und, "expiry": exp, "atm": atm, "k": ks,
+        with self.m.lock:
+            vc = dict(self.m.candles.get("VIX", {}))
+        vix = [(vc.get(m[0]) or [None] * 4)[3] for m in mins] if not und in ("CRUDEOILM", "GOLDM") else []
+        return {"und": und, "expiry": exp, "atm": atm, "k": ks, "vix": vix,
                 "t": [m[0] for m in mins], "spot": [m[1] for m in mins],
                 "co": col(0), "po": col(1), "cl": col(2), "pl": col(3)}

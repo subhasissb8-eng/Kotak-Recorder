@@ -126,6 +126,10 @@ header .appsw{background:#ffffff14;border-color:#ffffff22}header .appsw a{color:
 .tseg{margin-bottom:8px}.tseg button{font-size:12px}.tnote{font-size:12px;margin:6px 0 8px}.thead{font-size:13px;padding:10px 12px}
 .ttab{font-size:12.5px}.ttab td{padding:7px 3px}.ttab td.k{text-align:left;white-space:nowrap}
 #toolbox select{font-weight:700}
+.dots td{padding:6px 2px}.trend{display:inline-block;min-width:108px;padding:6px 8px;border-radius:8px;color:#fff;font-weight:700;font-size:12px}
+.trend.up{background:#0E9F6E}.trend.dn{background:#E5484D}.trend.fl{background:#8C98AE}
+.dot3{display:inline-grid;place-items:center;width:34px;height:28px;border-radius:8px;color:#fff;font-weight:800}.dot3.up{background:#0E9F6E}.dot3.dn{background:#E5484D}.dot3.fl{background:#3164F4}
+tr.exts td{background:var(--rbg)}tr.extb td{background:var(--gbg)}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
 .hero small,.quote small{display:block;color:#9FB0D0;font-size:11.5px;font-weight:600}
 .hero .big{display:block;font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:#fff}
@@ -711,9 +715,10 @@ const IC={ // small line icons, 24x24
  algo:'<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
  risk:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
  log:'<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>',
+ compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
  desk:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'};
 const TOOLS=[
- ['Options',[['oia','OI Analysis','bars'],['oic','OI Chart','lines'],['@chain','Options Chain','chain'],['optc','Options Chart','prem'],
+ ['Options',[['dots','Trend Analyser','compass'],['oia','OI Analysis','bars'],['oic','OI Chart','lines'],['@chain','Options Chain','chain'],['optc','Options Chart','prem'],
    ['spurt','OI Spurt','spurt'],['stats','OI Statistics','stats'],['premt','Options Premium','table'],['trend','Trending OI','trend'],['iv','Active Strike IV','iv']]],
  ['Strategies',[['strad','Straddle Chart','strad'],['strang','Strangle Chart','strang'],['@build','Strategy Builder','build'],['@algo','Algo Strategies','algo']]],
  ['More',[['@chart','Spot Chart','lines'],['@risk','Risk Rules','risk'],['@log','Trade Log','log'],['@desk','Desk','desk']]]];
@@ -764,7 +769,28 @@ function drawTool(){
  const t=TD.t,n=t.length-1,K=TD.k,ai=K.indexOf(TD.atm),co=TD.co,po=TD.po,cl=TD.cl,pl=TD.pl;
  const head=`<div class="card thead num"><b>${TD.und}</b> <span class="mut">expiry ${TD.expiry||'—'} · updated ${t[n]} · ATM ${kfmt(TD.atm)}</span></div>`;
  let h='';
- if(tool==='oia'){
+ if(tool==='dots'){
+  const iv=[3,5,15].includes(tOpt.di)?tOpt.di:(tOpt.di=5),sel=K.map((k,j)=>j).filter(j=>Math.abs(j-ai)<=5),hasV=(TD.vix||[]).some(v=>v!=null);
+  const toM=s=>{const[a,b]=s.split(':').map(Number);return a*60+b};
+  const vixAt=i=>{for(let x=i;x>=0;x--)if(TD.vix[x]!=null)return TD.vix[x];return null};
+  const rows=[];let p=0;
+  for(let i=1;i<=n;i++){if(toM(t[i])-toM(t[p])>=iv||i===n){
+   const s0=TD.spot[p],s1=TD.spot[i],ds=s1-s0;
+   const dc=sel.reduce((a,j)=>a+(co[i][j]||0)-(co[p][j]||0),0),dp=sel.reduce((a,j)=>a+(po[i][j]||0)-(po[p][j]||0),0),tot=sel.reduce((a,j)=>a+(co[i][j]||0)+(po[i][j]||0),0);
+   const vS=Math.abs(ds)<s0*0.0002?0:Math.sign(ds), fl=dp-dc, vO=Math.abs(fl)<tot*0.002?0:Math.sign(fl);
+   const v0=hasV?vixAt(p):null,v1=hasV?vixAt(i):null,dv=v0!=null&&v1!=null?v1-v0:null,vV=dv==null||Math.abs(dv)<v0*0.001?0:-Math.sign(dv);
+   const sc=vS+vO+vV,nv=hasV?3:2,lab=sc>=nv?'Ext. Bullish':sc>=nv-1&&sc>0?'Bullish':sc<=-nv?'Ext. Bearish':sc<=-(nv-1)&&sc<0?'Bearish':'Neutral';
+   rows.push({a:t[p],b:t[i],lab,sc,ds,fl,dv,vS,vO,vV});p=i}}
+  const pill=v=>`<span class="dot3 ${v>0?'up':v<0?'dn':'fl'}">${v>0?'↑':v<0?'↓':'→'}</span>`;
+  const cnt=l=>rows.filter(r=>r.lab.includes(l)).length, last=rows[rows.length-1]||{lab:'—',sc:0};
+  const bull=cnt('Bullish'),bear=cnt('Bearish'),bias=bull>bear*1.5?'Bullish':bear>bull*1.5?'Bearish':'Mixed';
+  h=`<div class="card">${seg('di',[[3,'3 min'],[5,'5 min'],[15,'15 min']],iv)}
+   <div class="grid num" style="grid-template-columns:repeat(3,1fr);margin-top:4px"><div><small>Now</small><b class="${last.lab==='Neutral'?'':last.sc>0?'g':'r'}">${last.lab}</b></div><div><small>Bull / bear</small><b><span class="g">${bull}</span> / <span class="r">${bear}</span></b></div><div><small>Day bias</small><b class="${bias==='Bullish'?'g':bias==='Bearish'?'r':''}">${bias}</b></div></div>
+   <table class="num ttab dots" style="margin-top:10px"><tr><th>Time</th><th>Trend</th><th>Spot</th><th>OI flow</th>${hasV?'<th>VIX</th>':''}</tr>
+   ${rows.slice().reverse().map(r=>`<tr class="${r.lab.startsWith('Ext')?(r.sc>0?'extb':'exts'):''}"><td>${r.a}–${r.b}</td>
+    <td><span class="trend ${r.lab==='Neutral'?'fl':r.sc>0?'up':'dn'}">${r.lab} ${r.lab==='Neutral'?'':r.sc>0?'↑':'↓'}</span></td><td>${pill(r.vS)}</td><td>${pill(r.vO)}</td>${hasV?`<td>${pill(r.vV)}</td>`:''}</tr>`).join('')}</table>
+   <div class="mut tnote">Votes: spot up, put OI added faster than call OI (ATM ±5)${hasV?', and VIX falling':''} count as bullish; the opposite counts as bearish. ${hasV?'All three agree':'Both agree'} = Ext. Tiny moves count as no vote. VIX arrow shows its effect on the market (↓ = VIX rising).</div></div>`;
+ }else if(tool==='oia'){
   const rows=K.map((k,j)=>[k,co[n][j]||0,po[n][j]||0,(co[n][j]||0)-(co[0][j]||0),(po[n][j]||0)-(po[0][j]||0)]);
   h=`<div class="card">${oiBars(rows,TD.atm,'Change since '+t[0])}<div class="leg2"><span><i style="background:#0E9F6E"></i>Call OI</span><span><i style="background:#E5484D"></i>Put OI</span></div></div>`;
  }else if(tool==='oic'){
@@ -821,7 +847,7 @@ function drawTool(){
  box.innerHTML=head+h;
 }
 
-const HOME_TILES=[['trend','Trending OI','trend'],['spurt','OI Spurt','spurt'],['strad','Straddle','strad'],['@algo','Algo','algo']];
+const HOME_TILES=[['dots','Trend','compass'],['trend','Trending OI','trend'],['spurt','OI Spurt','spurt'],['@algo','Algo','algo']];
 $('hometiles').innerHTML=HOME_TILES.map(([id,n,ic])=>`<button class="tile" onclick="openTool('${id}')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[ic]}</svg></i>${n}</button>`).join('');
 renderToolGrid();
 

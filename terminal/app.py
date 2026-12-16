@@ -296,7 +296,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "tools-1"
+VERSION = "trend-1"
 
 
 @app.get("/api/version")
