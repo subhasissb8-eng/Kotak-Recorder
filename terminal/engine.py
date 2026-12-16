@@ -488,8 +488,8 @@ class SensexStraddleV3(Strategy):
         if st["done"]:
             return
         if "CE" in st or "PE" in st:                                 # in trade: legs + universal exit
-            leg_cycle(self, "CE")
-            leg_cycle(self, "PE")
+            leg_cycle(self, "CE", cutoff=1330)          # Tradetron: re-entry until 13:29
+            leg_cycle(self, "PE", cutoff=1330)
             self.universal(t)
             return
         if hm(t) >= 1512 or not self.window(t) and hm(t) > 1115:
