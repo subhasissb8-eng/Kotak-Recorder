@@ -163,9 +163,21 @@ class Ctx:
             return s["ltp"] if s and time.time() - s["ts"] < 30 else None
         t, v = self._fut.get(und, (0, None))
         if time.time() - t > 2:
-            v = self.d.spot(und) or v
+            v = self.d.spot(und) or self.synth(und) or v
             self._fut[und] = (time.time(), v)
         return v
+
+    def synth(self, und):
+        """Synthetic future from the recorder's latest chain (backup when Kotak's future quote fails)."""
+        from desk import atm_of
+        pts = self.d.history(und)
+        if not pts:
+            return None
+        t, ch, exp = pts[-1]
+        if abs(mins(now_ist()) - (int(t[:2]) * 60 + int(t[3:5]))) > 3:
+            return None
+        a = atm_of(ch)
+        return a and a["synth"]
 
     def vix(self):
         t, v = self._vix
@@ -624,6 +636,12 @@ class CrudeVwapStraddle(Strategy):
             n = self.c.leg("CRUDEOILM", exp, atm, ot)
             if n and self.order(n, "SELL", self.LOTS, f"entry {ot} #{st['n'] + 1}"):
                 legs.append(n)
+        if len(legs) < 2:                                   # strike not found: undo and retry
+            for n in legs:
+                self.close_leg(n, "exit (other leg not found)")
+            st["status"] = f"{atm} CE/PE {exp} not found in Kotak chain, retrying"
+            self.save()
+            return
         st["legs"], st["ref"], st["n"] = legs, fut, st["n"] + 1
         st["status"] = f"straddle #{st['n']} at {atm} ({why})"
         self.save()

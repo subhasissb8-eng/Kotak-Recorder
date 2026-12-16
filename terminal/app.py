@@ -240,7 +240,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "algo-2"
+VERSION = "algo-3"
 
 
 @app.get("/api/version")
