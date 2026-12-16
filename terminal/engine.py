@@ -24,6 +24,20 @@ from market import fnum, now_ist, UNDERLYINGS
 
 EVENT_DAYS = {"2026-12-04", "2027-02-01", "2027-02-05"}     # Sensex v3: 10:45-11:15 window
 
+# Rupees per 1-point move per lot, where Kotak's lot x multiplier gives the wrong figure.
+# GOLDM: Kotak reports lot 100 (grams) with prices per 10 g, so P&L came out 10x too big.
+# Tradetron books 1 GOLDM lot as qty 10 at Rs 1 a point = Rs 10 per point per lot.
+# CRUDEOILM (10 barrels) is also Rs 10 per point per lot; listed so a wrong Kotak multiplier cannot inflate it.
+POINT_VALUE = {"GOLDM": 10, "CRUDEOILM": 10}
+
+
+def point_mult(und, lot, mult):
+    """Multiplier that makes lot x multiplier equal the real rupees per point per lot."""
+    pv = POINT_VALUE.get(und)
+    if pv and lot:
+        return pv / float(lot)
+    return mult or 1
+
 
 def hm(t):
     return t.hour * 100 + t.minute
@@ -56,7 +70,8 @@ class Book:
                 "INSERT INTO algo_trades(strat,ts,day,neo,symbol,und,expiry,strike,otype,lot,mult,side,qty,price,tag)"
                 " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (strat, t.strftime("%Y-%m-%d %H:%M:%S"), t.strftime("%Y-%m-%d"), neo, meta["symbol"], meta["und"],
-                 meta["expiry"], meta["strike"], meta["type"], meta["lot"], meta.get("mult", 1), side, qty, price, tag))
+                 meta["expiry"], meta["strike"], meta["type"], meta["lot"],
+                 point_mult(meta["und"], meta["lot"], meta.get("mult", 1)), side, qty, price, tag))
             self.db.commit()
 
     def event(self, strat, msg):
@@ -84,7 +99,7 @@ class Book:
         pos = {}
         for neo, sym, und, exp, k, ot, lot, mult, side, qty, px in rows:
             p = pos.setdefault(neo, {"neo": neo, "symbol": sym, "und": und, "expiry": exp, "strike": k, "type": ot,
-                                     "lot": lot, "mult": mult or 1, "qty": 0, "avg": 0.0, "realised": 0.0})
+                                     "lot": lot, "mult": point_mult(und, lot, mult), "qty": 0, "avg": 0.0, "realised": 0.0})
             q = qty if side == "BUY" else -qty
             if p["qty"] == 0 or (p["qty"] > 0) == (q > 0):
                 tot = p["qty"] + q
@@ -228,50 +243,89 @@ class Ctx:
         return self.ltp(neo)[0]
 
     # -- 5-minute closes and VWAP from the recorder's minute snapshots
-    def bars5(self, und, legs, sess_start):
-        """legs: [(strike, 'CE'|'PE'), ...] summed. Returns (last completed 5m close, VWAP at that bar) or (None, None)."""
+    def bars5(self, und, legs, sess_start, mode="perleg"):
+        """legs: [(strike, 'CE'|'PE'), ...]. Returns (last completed 5m close of the legs summed, VWAP) or (None, None).
+
+        Minute snapshots are grouped into 5-minute bars (a snapshot stamped HH:MM is the price at the end
+        of the minute before, so 09:46..09:50 make the 09:45 bar). Bar volume = change in the day's
+        cumulative volume over the bar.
+          mode "perleg":   VWAP of each leg on its own (typical price (H+L+C)/3 x bar volume), then summed.
+                           = Tradetron's  VWAP Series(CE, 5m) + VWAP Series(PE, 5m)  (Sensex v3, Sensex Vwap).
+          mode "combined": sum(CE close + PE close) x (CE vol + PE vol) / sum(CE vol + PE vol), bar closes.
+                           = the python block of the CrudeoilM Vwap Straddle template.
+        """
+        self.cover = getattr(self, "cover", {})
         pts = self.d.history(und)
         if not pts:
             return None, None
-        now = now_ist()
-        end = (mins(now) // 5) * 5                     # last completed bar ends here
-        pv = vv = 0.0
-        prev_vol = None
-        closes = {}
+        end = (mins(now_ist()) // 5) * 5                     # last completed bar ends here
         exp0 = pts[-1][2]
+        bars = {}                                            # bar start -> {leg: [h, l, c, cumvol]}
         for t, ch, exp in pts:
             if exp != exp0:
                 continue
             m = int(t[:2]) * 60 + int(t[3:5])
             if m < sess_start or m > end:
                 continue
-            px = vol = 0.0
-            ok = True
+            s0 = max(sess_start, ((m - 1) // 5) * 5)
+            b = bars.setdefault(s0, {})
             for k, ot in legs:
                 leg = (ch.get(float(k)) or {}).get(ot)
                 if not leg or leg["ltp"] <= 0:
-                    ok = False
-                    break
-                px += leg["ltp"]
-                vol += leg.get("vol", 0)
-            if not ok:
-                continue
-            dv = max(0.0, vol - prev_vol) if prev_vol is not None else 0.0
-            prev_vol = vol
-            pv += px * (dv if dv > 0 else 1e-9)
-            vv += dv if dv > 0 else 1e-9
-            closes[m] = px
-        # 5-min close = last good minute snapshot at or before the bar end (a minute can be
-        # missing when Kotak rate-limits the recorder); give up only if the whole bar is missing
-        have = [m for m in closes if end - 4 <= m <= end]
-        if not have or vv <= 0:
+                    continue
+                x, v = leg["ltp"], leg.get("vol", 0) or 0
+                r = b.get((k, ot))
+                b[(k, ot)] = [x, x, x, v] if r is None else [max(r[0], x), min(r[1], x), x, max(r[3], v)]
+        # the last completed bar must have every leg (a missing minute is fine: the bar's last good
+        # minute is its close); give up only if the whole bar is missing
+        last = bars.get(end - 5)
+        if not last or any(l not in last for l in legs):
             return None, None
-        return closes[max(have)], pv / vv
+        prev = {l: 0.0 for l in legs}
+        per = {l: [0.0, 0.0, 0.0, 0] for l in legs}          # pv, vv, sum of typical, n  (per leg)
+        cpv = cvv = 0.0
+        first = None
+        for s0 in sorted(bars):
+            b = bars[s0]
+            vols = {}
+            for l in legs:
+                r = b.get(l)
+                if not r:
+                    continue
+                dv = max(0.0, r[3] - prev[l])
+                prev[l] = max(prev[l], r[3])
+                vols[l] = dv
+                typ = (r[0] + r[1] + r[2]) / 3
+                P = per[l]
+                P[0] += typ * dv
+                P[1] += dv
+                P[2] += typ
+                P[3] += 1
+            if all(l in b for l in legs):
+                first = s0 if first is None else first
+                w = sum(vols.values())
+                cpv += sum(b[l][2] for l in legs) * w
+                cvv += w
+        self.cover[und] = first
+        close = sum(last[l][2] for l in legs)
+        if mode == "combined":
+            return (close, cpv / cvv) if cvv > 0 else (None, None)
+        v = 0.0
+        for l in legs:
+            P = per[l]
+            if P[1] > 0:
+                v += P[0] / P[1]
+            elif P[3]:
+                v += P[2] / P[3]                             # no volume reported yet: plain average
+            else:
+                return None, None
+        return close, v
 
     def spot_close(self, und, minutes, sess_start):
         """Last completed N-minute close of the index (1-min candles from Kotak or synthetic)."""
-        c = self.d.candles(und).get("bars") or []
-        if not c:
+        cd = self.d.candles(und)
+        c = cd.get("bars") or []
+        if not c or cd.get("src") != "Kotak index":         # synthetic future is the forward, not the index
             return None
         now = mins(now_ist())
         end = (now // minutes) * minutes
@@ -630,10 +684,18 @@ class CrudeVwapStraddle(Strategy):
                     self.sell_straddle(exp, atm, fut, "shift")
             return
         if st["n"] == 0 and 930 <= x < 2315:
-            c, v = self.c.bars5("CRUDEOILM", [(atm, "CE"), (atm, "PE")], self.sess_start)
+            c, v = self.c.bars5("CRUDEOILM", [(atm, "CE"), (atm, "PE")], self.sess_start, mode="combined")
             if c is None:
-                st["status"] = "waiting for recorder 5-min data"
+                st["status"] = f"waiting for recorder 5-min data on the {atm} straddle"
+                if x >= 945 and not st.get("data_warned"):
+                    st["data_warned"] = True
+                    self.log(f"no 5-min data yet for the {atm} straddle in the recorder (strike missing from Kotak's chain?)", push=True)
                 return
+            first = self.c.cover.get("CRUDEOILM")
+            if first is not None and first > self.sess_start + 30 and not st.get("cover_warned"):
+                st["cover_warned"] = True
+                self.log(f"VWAP for {atm} starts at {first // 60:02d}:{first % 60:02d}, not 09:00: "
+                         "signal may differ from Tradetron", push=True)
             if c < v:
                 self.sell_straddle(exp, atm, fut, f"VWAP {c:.1f} < {v:.1f}")
             else:
