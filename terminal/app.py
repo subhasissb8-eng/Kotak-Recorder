@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from market import Market, market_open, now_ist, straddle_of, UNDERLYINGS
 from paper import Paper
 from desk import Desk, DESK
+from tools import Tools
 from engine import Engine
 
 ENV_PATH = os.environ.get("ENGINE_ENV", "/opt/engine/config/.env")
@@ -51,6 +52,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 market = Market(make_client())
 paper = Paper(os.path.join(DATA_DIR, "terminal.db"), market, ENV.get("NTFY_TOPIC", ""))
 desk = Desk(market.c)
+tools = Tools(market)
 engine = Engine(market, desk, os.path.join(DATA_DIR, "algo.db"), ENV.get("NTFY_TOPIC", ""))
 market.held_fn = lambda: list(dict.fromkeys(paper.held() + engine.held()))
 market.on_tick = paper.check_risk
@@ -161,6 +163,11 @@ def state():
         "risk": paper.risk, "risk_state": {k: paper.rs[k] for k in ("peak", "tripped", "stop", "warn")},
         "trades": trades, "events": events,
     }
+
+
+@app.get("/api/tools/series")
+def tools_series(und: str = None):
+    return tools.series(und or market.und)
 
 
 @app.get("/api/home")
@@ -289,7 +296,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "home-1"
+VERSION = "tools-1"
 
 
 @app.get("/api/version")

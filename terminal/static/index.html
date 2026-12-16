@@ -122,6 +122,10 @@ header .appsw{background:#ffffff14;border-color:#ffffff22}header .appsw a{color:
 #oichart svg{width:100%;display:block}.leg2{display:flex;gap:14px;justify-content:center;font-size:11.5px;color:var(--mut);margin-top:4px;flex-wrap:wrap}.leg2 i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .qcard{display:grid;grid-template-columns:1.25fr 1fr 1fr}.qcard>div{padding:0 9px;border-left:1px solid var(--line)}.qcard>div:first-child{border-left:0;padding-left:2px}
 .qcard small{display:block;color:var(--mut);font-size:11.5px;font-weight:600}.qcard b{font-size:15px;font-weight:800}
+.tsec>b{font-size:16px;font-weight:800}.tsec .tiles{margin:12px 0 2px;row-gap:14px}.tsec .tile{font-size:11.5px;line-height:1.25}
+.tseg{margin-bottom:8px}.tseg button{font-size:12px}.tnote{font-size:12px;margin:6px 0 8px}.thead{font-size:13px;padding:10px 12px}
+.ttab{font-size:12.5px}.ttab td{padding:7px 3px}.ttab td.k{text-align:left;white-space:nowrap}
+#toolbox select{font-weight:700}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
 .hero small,.quote small{display:block;color:#9FB0D0;font-size:11.5px;font-weight:600}
 .hero .big{display:block;font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.02em;color:#fff}
@@ -167,12 +171,7 @@ nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
  <!-- HOME -->
  <section id="t-home" class="tab on">
   <div class="idx" id="idx"></div>
-  <div class="tiles">
-   <button class="tile" onclick="go('chart')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18l5-6 4 3 7-9"/></svg></i>Chart</button>
-   <button class="tile" onclick="go('risk')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></i>Risk rules</button>
-   <button class="tile" onclick="go('log')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg></i>Trade log</button>
-   <button class="tile" onclick="location.href='/desk'"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></i>Desk</button>
-  </div>
+  <div class="tiles" id="hometiles"></div>
   <div class="pcard num">
    <div class="hero" style="margin-top:0"><div><small>P&amp;L today</small><span id="mtm" class="big">₹0</span></div>
     <button class="exitbtn" onclick="exitAll()">Exit all</button></div>
@@ -183,6 +182,10 @@ nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
    <div id="oichart" style="margin-top:8px"></div>
    <div class="leg2"><span><i style="background:#0E9F6E"></i>Call OI</span><span><i style="background:#E5484D"></i>Put OI</span><span>Lower bars: change today</span></div></div>
  </section>
+
+ <!-- TOOLS -->
+ <section id="t-tools" class="tab"><div id="toolgrid"></div></section>
+ <section id="t-tool" class="tab"><button class="btn sm" style="margin-bottom:10px" onclick="go('tools')">‹ Tools</button><div id="toolbox"></div></section>
 
  <!-- CHAIN -->
  <section id="t-chain" class="tab">
@@ -288,9 +291,9 @@ nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
 <nav id="nav">
  <button data-t="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
  <button data-t="chain"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Chain</button>
+ <button data-t="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>Tools</button>
  <button data-t="build"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M4 16l5-5 4 3 7-8"/><circle cx="20" cy="6" r="1.5"/></svg>Builder</button>
  <button data-t="pos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>Positions</button>
- <button data-t="algo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg>Algo</button>
 </nav>
 
 <div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div class="box">
@@ -321,9 +324,9 @@ function ask(title,body,go){
 function closeSheet(){$('sheet').classList.remove('on')}
 
 // ---------- selectors / tabs
-const TTL={home:'Home',chain:'Option chain',build:'Strategy builder',pos:'Positions',algo:'Algo',chart:'Chart',risk:'Risk rules',log:'Trade log'};
+const TTL={tools:'Tools',tool:'Tool',home:'Home',chain:'Option chain',build:'Strategy builder',pos:'Positions',algo:'Algo',chart:'Chart',risk:'Risk rules',log:'Trade log'};
 let tab='home';
-function go(t){tab=t;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));
+function go(t){tab=t;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===(t==='tool'?'tools':t)));
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+t));$('ttl').textContent=TTL[t]||'Engine-1';
  window.scrollTo(0,0);if(t==='chart')drawChart(true);if(t==='home')homeAt=0;render();}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
@@ -378,6 +381,7 @@ function render(){
  if(tab==='chain')renderChain();
  if(tab==='pos')renderPos();
  if(tab==='home')loadHome();
+ if(tab==='tool')loadTool();
  if(tab==='build')renderBuild();
  if(tab==='risk')renderRisk();
  if(tab==='log')renderLog();
@@ -663,15 +667,18 @@ async function loadHome(){
 function drawOI(H){
  const rows=H.oi||[],atm=H.atm;if(!rows.length||atm==null){$('oichart').innerHTML='<div class="mut" style="padding:18px 0">Open interest appears once the chain loads.</div>';return}
  $('oit').textContent=`${H.und} · ${H.expiry||''}`;
- const ai=rows.findIndex(r=>r[0]===atm),vis=rows.slice(Math.max(0,ai-10),ai+11);
  const tc=rows.reduce((a,r)=>a+r[1],0),tp=rows.reduce((a,r)=>a+r[2],0);
  const maxC=rows.reduce((a,r)=>r[1]>a[1]?r:a,rows[0]),maxP=rows.reduce((a,r)=>r[2]>a[2]?r:a,rows[0]);
  $('oistat').innerHTML=`<div><small>PCR</small><b>${tc?(tp/tc).toFixed(2):'—'}</b></div><div><small>Max call OI</small><b class="g">${kfmt(maxC[0])}</b></div><div><small>Max put OI</small><b class="r">${kfmt(maxP[0])}</b></div>`;
+ $('oichart').innerHTML=oiBars(rows,atm,'Change in OI today');
+}
+function oiBars(rows,atm,chLabel){
+ const ai=rows.findIndex(r=>r[0]===atm),vis=rows.slice(Math.max(0,ai-10),ai+11);
  const W=360,H1=170,H2=70,gap=18,L=34,R=6,n=vis.length,bw=(W-L-R)/n;
  const mo=Math.max(1,...vis.map(r=>Math.max(r[1],r[2]))),mc=Math.max(1,...vis.map(r=>Math.max(Math.abs(r[3]),Math.abs(r[4]))));
  const fmt=v=>{const a=Math.abs(v);return(v<0?'−':'')+(a>=1e7?(a/1e7).toFixed(1)+'Cr':a>=1e5?(a/1e5).toFixed(1)+'L':a>=1e3?(a/1e3).toFixed(0)+'K':a.toFixed(0))};
  const y0=H1,c0=H1+gap+H2/2,tot=H1+gap+H2+20;
- let s=`<svg viewBox="0 0 ${W} ${tot}">`;
+ let s=`<svg viewBox="0 0 ${W} ${tot}" style="width:100%;display:block">`;
  [0.5,1].forEach(f=>{const y=y0-f*(H1-10);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-4}" y="${y+3}" font-size="9" fill="var(--mut)" text-anchor="end">${fmt(mo*f)}</text>`});
  s+=`<text x="${L-4}" y="${c0+3}" font-size="9" fill="var(--mut)" text-anchor="end">0</text><line x1="${L}" x2="${W-R}" y1="${c0}" y2="${c0}" stroke="var(--line)"/>`;
  vis.forEach((r,i)=>{const x=L+i*bw,w=Math.max(2,bw/2-1.5),hc=r[1]/mo*(H1-10),hp=r[2]/mo*(H1-10);
@@ -682,10 +689,141 @@ function drawOI(H){
   if(i%5===0||r[0]===atm)s+=`<text x="${(x+bw/2).toFixed(1)}" y="${tot-4}" font-size="9.5" fill="${r[0]===atm?'var(--acc)':'var(--mut)'}" font-weight="${r[0]===atm?700:500}" text-anchor="middle">${r[0]}</text>`;
  });
  const ax=L+vis.findIndex(r=>r[0]===atm)*bw+bw/2;
- s+=`<line x1="${ax}" x2="${ax}" y1="6" y2="${c0+H2/2}" stroke="var(--acc)" stroke-dasharray="4 3"/><text x="${ax}" y="10" dx="4" font-size="9.5" fill="var(--acc)" font-weight="700">ATM</text>`;
- s+=`<line x1="${L}" x2="${W-R}" y1="${y0}" y2="${y0}" stroke="var(--mut)" stroke-width=".8"/><text x="${L}" y="${H1+gap-4}" font-size="9.5" fill="var(--mut)">Change in OI today</text></svg>`;
- $('oichart').innerHTML=s;
+ s+=`<line x1="${ax}" x2="${ax}" y1="14" y2="${c0+H2/2}" stroke="var(--acc)" stroke-dasharray="4 3"/><text x="${ax}" y="10" font-size="9.5" fill="var(--acc)" font-weight="700" text-anchor="middle">ATM</text>`;
+ s+=`<line x1="${L}" x2="${W-R}" y1="${y0}" y2="${y0}" stroke="var(--mut)" stroke-width=".8"/><text x="${L}" y="${H1+gap-4}" font-size="9.5" fill="var(--mut)">${chLabel}</text></svg>`;
+ return s;
 }
+
+// ---------- OI TOOLS (recorder minute data)
+const IC={ // small line icons, 24x24
+ bars:'<path d="M5 20V11M10 20V6M15 20v-8M20 20V4M3 20h18"/>',
+ lines:'<path d="M3 17l5-5 4 3 8-8"/><path d="M3 20h18"/>',
+ chain:'<path d="M4 6h16M4 12h16M4 18h16M12 4v16"/>',
+ prem:'<path d="M4 18l4-6 3 3 4-7 5 5"/><circle cx="8" cy="12" r="1"/>',
+ spurt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+ stats:'<circle cx="12" cy="12" r="8"/><path d="M12 4v8l6 4"/>',
+ table:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M9 10v9M15 10v9"/>',
+ trend:'<path d="M3 17l6-6 4 4 7-8"/><path d="M15 7h5v5"/>',
+ iv:'<path d="M3 8c4 9 14 9 18 0"/><path d="M3 20h18"/>',
+ strad:'<path d="M3 6l9 12 9-12"/>',
+ strang:'<path d="M3 6l5 9h8l5-9"/>',
+ build:'<path d="M3 20h18M4 16l5-5 4 3 7-8"/><circle cx="20" cy="6" r="1.5"/>',
+ algo:'<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
+ risk:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ log:'<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>',
+ desk:'<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'};
+const TOOLS=[
+ ['Options',[['oia','OI Analysis','bars'],['oic','OI Chart','lines'],['@chain','Options Chain','chain'],['optc','Options Chart','prem'],
+   ['spurt','OI Spurt','spurt'],['stats','OI Statistics','stats'],['premt','Options Premium','table'],['trend','Trending OI','trend'],['iv','Active Strike IV','iv']]],
+ ['Strategies',[['strad','Straddle Chart','strad'],['strang','Strangle Chart','strang'],['@build','Strategy Builder','build'],['@algo','Algo Strategies','algo']]],
+ ['More',[['@chart','Spot Chart','lines'],['@risk','Risk Rules','risk'],['@log','Trade Log','log'],['@desk','Desk','desk']]]];
+function renderToolGrid(){$('toolgrid').innerHTML=TOOLS.map(([sec,items])=>`<div class="card tsec"><b>${sec}</b><div class="tiles">`+
+ items.map(([id,n,ic])=>`<button class="tile" onclick="openTool('${id}')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[ic]}</svg></i>${n}</button>`).join('')+'</div></div>').join('')}
+let tool=null,TD=null,tdAt=0,tOpt={iv:15,w:2,k:null,ot:'CE'};
+function openTool(id){
+ if(id[0]==='@'){const t=id.slice(1);if(t==='desk'){location.href='/desk';return}
+  if(t==='chart'){chartView='spot'}go(t);return}
+ if(id==='strad'){chartView='straddle';document.querySelectorAll('#chv button').forEach(x=>x.classList.toggle('on',x.dataset.v==='straddle'));go('chart');return}
+ tool=id;go('tool');$('ttl').textContent=TOOLS.flatMap(s=>s[1]).find(x=>x[0]===id)[1];tdAt=0;loadTool();
+}
+async function loadTool(){
+ if(!tool||tab!=='tool')return;
+ if(Date.now()-tdAt>30000||!TD||TD.und!==S.und){tdAt=Date.now();
+  try{const r=await fetch('/api/tools/series?und='+encodeURIComponent(S?S.und:''));TD=await r.json()}catch(e){return}}
+ drawTool();
+}
+const fOI=v=>{if(v==null)return'—';const a=Math.abs(v);return(v<0?'−':'')+(a>=1e7?(a/1e7).toFixed(2)+'Cr':a>=1e5?(a/1e5).toFixed(1)+'L':a>=1e3?(a/1e3).toFixed(1)+'K':a.toFixed(0))};
+const sum=a=>a.reduce((x,y)=>x+(y||0),0);
+function seg(name,opts,cur){return `<div class="seg tseg">${opts.map(([v,l])=>`<button class="${v==cur?'on':''}" onclick="tOpt.${name}=${typeof v==='string'?`'${v}'`:v};drawTool()">${l}</button>`).join('')}</div>`}
+function idxAt(mins){const t=TD.t,last=t[t.length-1],[h,m]=last.split(':').map(Number),tgt=h*60+m-mins;
+ for(let i=t.length-1;i>=0;i--){const[a,b]=t[i].split(':').map(Number);if(a*60+b<=tgt)return i}return 0}
+// generic multi-line chart: series=[{v,c,name,right}]
+function lineSvg(t,series,o={}){
+ const W=360,H=o.h||200,L=42,R=series.some(s=>s.right)?46:8,T=10,B=22,n=t.length;if(n<2)return'<div class="mut" style="padding:16px 0">Not enough data yet.</div>';
+ const ax=side=>{const vs=series.filter(s=>!!s.right===side).flatMap(s=>s.v).filter(v=>v!=null&&isFinite(v));if(!vs.length)return null;let mn=Math.min(...vs),mx=Math.max(...vs);if(mn===mx){mn-=1;mx+=1}const p=(mx-mn)*.06;return[mn-p,mx+p]};
+ const A={false:ax(false),true:ax(true)},X=i=>L+i/(n-1)*(W-L-R),Y=(v,r)=>{const[a,b]=A[r];return T+(b-v)/(b-a)*(H-T-B)};
+ let s=`<svg viewBox="0 0 ${W} ${H}">`;
+ [0,.5,1].forEach(f=>{const y=T+f*(H-T-B);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/>`;
+  [false,true].forEach(r=>{if(!A[r])return;const[a,b]=A[r],v=b-f*(b-a);s+=`<text x="${r?W-R+4:L-4}" y="${y+3}" font-size="9" fill="var(--mut)" text-anchor="${r?'start':'end'}">${o.fmt?o.fmt(v,r):v.toFixed(0)}</text>`})});
+ const step=Math.max(1,Math.round(n/5));for(let i=0;i<n;i+=step)s+=`<text x="${X(i)}" y="${H-6}" font-size="9" fill="var(--mut)" text-anchor="middle">${t[i]}</text>`;
+ series.forEach(se=>{let d='',pen=false;se.v.forEach((v,i)=>{if(v==null||!isFinite(v)){pen=false;return}d+=(pen?'L':'M')+X(i).toFixed(1)+','+Y(v,!!se.right).toFixed(1);pen=true});
+  s+=`<path d="${d}" fill="none" stroke="${se.c}" stroke-width="${se.w||2}" ${se.dash?'stroke-dasharray="4 3"':''}/>`});
+ return s+'</svg><div class="leg2">'+series.map(se=>`<span><i style="background:${se.c}"></i>${se.name}${se.right?' (right)':''}</span>`).join('')+'</div>';
+}
+function bsPrice(S0,K,T,v,call){if(T<=0||v<=0)return Math.max(0,call?S0-K:K-S0);const d1=(Math.log(S0/K)+v*v*T/2)/(v*Math.sqrt(T)),d2=d1-v*Math.sqrt(T);
+ const N=x=>0.5*(1+erf(x/Math.SQRT2));return call?S0*N(d1)-K*N(d2):K*N(-d2)-S0*N(-d1)}
+function erf(x){const s=Math.sign(x);x=Math.abs(x);const t=1/(1+.3275911*x);return s*(1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x))}
+function impVol(p,S0,K,T,call){if(!(p>0)||T<=0)return null;const iv0=Math.max(0,call?S0-K:K-S0);if(p<=iv0+0.01)return null;let lo=.01,hi=3;
+ for(let i=0;i<60;i++){const m=(lo+hi)/2;bsPrice(S0,K,T,m,call)>p?hi=m:lo=m}return(lo+hi)/2}
+function yearsTo(exp){if(!exp)return null;const mcx=['CRUDEOILM','GOLDM'].includes(TD.und);const e=new Date(exp+(mcx?'T23:30:00+05:30':'T15:30:00+05:30'));return Math.max(0,(e-Date.now())/(365*864e5))}
+function buildup(doi,dpx){if(!doi)return['—',''];if(doi>0)return dpx>=0?['Long build-up','g']:['Short build-up','r'];return dpx>=0?['Short covering','g']:['Long unwinding','r']}
+
+function drawTool(){
+ const box=$('toolbox');if(!TD)return;
+ if(!TD.t||!TD.t.length){box.innerHTML=`<div class="card mut">${TD.msg||'No data yet.'}</div>`;return}
+ const t=TD.t,n=t.length-1,K=TD.k,ai=K.indexOf(TD.atm),co=TD.co,po=TD.po,cl=TD.cl,pl=TD.pl;
+ const head=`<div class="card thead num"><b>${TD.und}</b> <span class="mut">expiry ${TD.expiry||'—'} · updated ${t[n]} · ATM ${kfmt(TD.atm)}</span></div>`;
+ let h='';
+ if(tool==='oia'){
+  const rows=K.map((k,j)=>[k,co[n][j]||0,po[n][j]||0,(co[n][j]||0)-(co[0][j]||0),(po[n][j]||0)-(po[0][j]||0)]);
+  h=`<div class="card">${oiBars(rows,TD.atm,'Change since '+t[0])}<div class="leg2"><span><i style="background:#0E9F6E"></i>Call OI</span><span><i style="background:#E5484D"></i>Put OI</span></div></div>`;
+ }else if(tool==='oic'){
+  const tc=co.map(sum),tp=po.map(sum);
+  h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>Call OI</small><b>${fOI(tc[n])}</b></div><div><small>Put OI</small><b>${fOI(tp[n])}</b></div><div><small>PCR</small><b>${(tp[n]/tc[n]).toFixed(2)}</b></div></div>
+   <div style="margin-top:8px">${lineSvg(t,[{v:tc,c:'#0E9F6E',name:'Call OI'},{v:tp,c:'#E5484D',name:'Put OI'},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):fOI(v)})}</div>
+   <div class="mut tnote">Total open interest of ${K.length} strikes around ATM, minute by minute.</div></div>`;
+ }else if(tool==='optc'){
+  if(tOpt.k==null||!K.includes(tOpt.k))tOpt.k=TD.atm;const j=K.indexOf(tOpt.k),v=(tOpt.ot==='CE'?cl:pl).map(r=>r[j]),oi=(tOpt.ot==='CE'?co:po).map(r=>r[j]);
+  h=`<div class="card"><div class="row" style="gap:8px"><select onchange="tOpt.k=+this.value;drawTool()">${K.map(k=>`<option value="${k}" ${k===tOpt.k?'selected':''}>${kfmt(k)}</option>`).join('')}</select>${seg('ot',[['CE','CE'],['PE','PE']],tOpt.ot)}</div>
+   <div class="grid num" style="grid-template-columns:repeat(3,1fr);margin-top:10px"><div><small>Premium</small><b>${f2(v[n])}</b></div><div><small>Since ${t[0]}</small><b class="${cls(v[n]-v[0])}">${v[0]?((v[n]/v[0]-1)*100).toFixed(1)+'%':'—'}</b></div><div><small>OI</small><b>${fOI(oi[n])}</b></div></div>
+   <div style="margin-top:8px">${lineSvg(t,[{v,c:tOpt.ot==='CE'?'#0E9F6E':'#E5484D',name:kfmt(tOpt.k)+' '+tOpt.ot},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(x,r)=>r?x.toFixed(0):x.toFixed(1)})}</div></div>`;
+ }else if(tool==='spurt'){
+  const i0=idxAt(tOpt.iv),L=[];K.forEach((k,j)=>{[['CE',co,cl],['PE',po,pl]].forEach(([ty,O,P])=>{const a=O[i0][j],b=O[n][j];if(!a||b==null)return;L.push({k,ty,d:b-a,pc:(b-a)/a*100,dp:(P[n][j]||0)-(P[i0][j]||0),px:P[n][j]})})});
+  L.sort((x,y)=>Math.abs(y.d)-Math.abs(x.d));
+  h=`<div class="card">${seg('iv',[[5,'5 min'],[15,'15 min'],[30,'30 min'],[60,'1 hr'],[999,'Day']],tOpt.iv)}<div class="mut tnote">Biggest OI changes ${tOpt.iv===999?'today':'since '+t[i0]}</div>
+   <table class="num ttab"><tr><th>Strike</th><th>OI chg</th><th>%</th><th>LTP chg</th><th>Reading</th></tr>${L.slice(0,12).map(x=>{const[b,c]=buildup(x.d,x.dp);
+   return `<tr><td class="k">${kfmt(x.k)} <span class="${x.ty==='CE'?'g':'r'}">${x.ty}</span></td><td class="${cls(x.d)}">${fOI(x.d)}</td><td>${x.pc.toFixed(1)}%</td><td class="${cls(x.dp)}">${x.dp>=0?'+':''}${x.dp.toFixed(1)}</td><td class="${c}" style="font-size:11.5px">${b}</td></tr>`}).join('')}</table></div>`;
+ }else if(tool==='stats'){
+  const tc=co.map(sum),tp=po.map(sum),pcr=tc.map((c,i)=>c?tp[i]/c:null);
+  let mp=null,best=Infinity;K.forEach(x=>{let pain=0;K.forEach((k,j)=>{pain+=(co[n][j]||0)*Math.max(0,x-k)+(po[n][j]||0)*Math.max(0,k-x)});if(pain<best){best=pain;mp=x}});
+  const mc=K[co[n].indexOf(Math.max(...co[n]))],mpk=K[po[n].indexOf(Math.max(...po[n]))];
+  h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>PCR now</small><b>${pcr[n].toFixed(2)}</b></div><div><small>PCR at ${t[0]}</small><b>${pcr[0].toFixed(2)}</b></div><div><small>Max pain</small><b>${kfmt(mp)}</b></div>
+   <div><small>Call OI chg</small><b class="${cls(tc[n]-tc[0])}">${fOI(tc[n]-tc[0])}</b></div><div><small>Put OI chg</small><b class="${cls(tp[n]-tp[0])}">${fOI(tp[n]-tp[0])}</b></div><div><small>Spot</small><b>${kfmt(TD.spot[n].toFixed(0))}</b></div>
+   <div><small>Max call OI</small><b class="g">${kfmt(mc)}</b></div><div><small>Max put OI</small><b class="r">${kfmt(mpk)}</b></div><div><small>Range</small><b>${kfmt(mpk)}–${kfmt(mc)}</b></div></div>
+   <div style="margin-top:10px"><b style="font-size:14px">PCR through the day</b>${lineSvg(t,[{v:pcr,c:'#B26B00',name:'PCR'},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(2)})}</div></div>`;
+ }else if(tool==='premt'){
+  const vis=K.slice(Math.max(0,ai-8),ai+9),pc=(a,b)=>a?((b/a-1)*100):null;
+  h=`<div class="card"><div class="mut tnote">Premium now vs ${t[0]}</div><table class="num ttab"><tr><th>CE</th><th>%</th><th>Strike</th><th>PE</th><th>%</th></tr>${vis.map(k=>{const j=K.indexOf(k),a=pc(cl[0][j],cl[n][j]),b=pc(pl[0][j],pl[n][j]);
+   return `<tr class="${k===TD.atm?'atm':''}"><td>${f2(cl[n][j])}</td><td class="${cls(a)}">${a==null?'—':a.toFixed(1)+'%'}</td><td class="k">${kfmt(k)}</td><td>${f2(pl[n][j])}</td><td class="${cls(b)}">${b==null?'—':b.toFixed(1)+'%'}</td></tr>`}).join('')}</table></div>`;
+ }else if(tool==='trend'){
+  const sel=K.map((k,j)=>j).filter(j=>Math.abs(j-ai)<=5),iv=tOpt.iv>60?15:tOpt.iv,out=[];
+  const toM=s=>{const[a,b]=s.split(':').map(Number);return a*60+b};
+  let prev=0;for(let i=1;i<=n;i++){if(toM(t[i])-toM(t[prev])>=iv||i===n){const dc=sel.reduce((a,j)=>a+(co[i][j]||0)-(co[prev][j]||0),0),dp=sel.reduce((a,j)=>a+(po[i][j]||0)-(po[prev][j]||0),0);
+   const tc=sel.reduce((a,j)=>a+(co[i][j]||0),0),tp=sel.reduce((a,j)=>a+(po[i][j]||0),0);out.push({t:t[i],s:TD.spot[i],dc,dp,pcr:tc?tp/tc:0});prev=i}}
+  h=`<div class="card">${seg('iv',[[5,'5 min'],[15,'15 min'],[30,'30 min'],[60,'1 hr']],iv)}<div class="mut tnote">ATM ±5 strikes. Put OI added faster than call OI reads bullish, and the reverse bearish.</div>
+   <table class="num ttab"><tr><th>Time</th><th>Spot</th><th>Call Δ</th><th>Put Δ</th><th>Diff</th><th>PCR</th></tr>${out.reverse().map(r=>{const d=r.dp-r.dc;
+   return `<tr><td>${r.t}</td><td>${kfmt(r.s.toFixed(0))}</td><td>${fOI(r.dc)}</td><td>${fOI(r.dp)}</td><td class="${cls(d)}"><b>${fOI(d)}</b></td><td>${r.pcr.toFixed(2)}</td></tr>`}).join('')}</table></div>`;
+ }else if(tool==='iv'){
+  const T=yearsTo(TD.expiry),S0=TD.spot[n],vis=K.slice(Math.max(0,ai-10),ai+11);
+  const civ=vis.map(k=>{const j=K.indexOf(k);return k>=S0*0.98?impVol(cl[n][j],S0,k,T,true):null}).map(v=>v&&v*100),piv=vis.map(k=>{const j=K.indexOf(k);return k<=S0*1.02?impVol(pl[n][j],S0,k,T,false):null}).map(v=>v&&v*100);
+  const atmIV=t.map((x,i)=>{const j=ai,Ti=T+(n-i)/(375*365);const a=impVol(cl[i][j],TD.spot[i],K[j],Ti,true),b=impVol(pl[i][j],TD.spot[i],K[j],Ti,false);return a&&b?(a+b)*50:null});
+  h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>ATM IV now</small><b>${atmIV[n]?atmIV[n].toFixed(1)+'%':'—'}</b></div><div><small>At ${t[0]}</small><b>${atmIV[0]?atmIV[0].toFixed(1)+'%':'—'}</b></div><div><small>Days to expiry</small><b>${T!=null?(T*365).toFixed(1):'—'}</b></div></div>
+   <div style="margin-top:10px"><b style="font-size:14px">IV by strike now</b>${lineSvg(vis.map(k=>String(k)),[{v:civ,c:'#0E9F6E',name:'Call IV (OTM)'},{v:piv,c:'#E5484D',name:'Put IV (OTM)'}],{fmt:v=>v.toFixed(1)+'%'})}</div>
+   <div style="margin-top:6px"><b style="font-size:14px">ATM IV through the day</b>${lineSvg(t,[{v:atmIV,c:'#7A4DD8',name:'ATM IV'},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(1)+'%'})}</div>
+   <div class="mut tnote">IV is worked out from last traded prices (Black-Scholes, no interest rate), so treat it as approximate.</div></div>`;
+ }else if(tool==='strang'){
+  const w=tOpt.w,st=K[1]-K[0],v=t.map((x,i)=>{const a=Math.round(TD.spot[i]/st)*st,c=K.indexOf(a+w*st),p=K.indexOf(a-w*st);return c>=0&&p>=0&&cl[i][c]&&pl[i][p]?cl[i][c]+pl[i][p]:null});
+  let cum=0,cn=0;const vw=v.map(x=>{if(x!=null){cum+=x;cn++}return cn?cum/cn:null});const lo=Math.min(...v.filter(x=>x!=null));
+  h=`<div class="card">${seg('w',[[1,'±1'],[2,'±2'],[3,'±3'],[4,'±4'],[5,'±5']],w)}<div class="mut tnote">OTM call + OTM put, ${w} strike${w>1?'s':''} (${kfmt(w*st)} pts) either side of ATM, re-centred every minute</div>
+   <div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>Now</small><b>${f2(v[n])}</b></div><div><small>Day low</small><b>${f2(lo)}</b></div><div><small>Avg (VWAP-style)</small><b>${f2(vw[n])}</b></div></div>
+   <div style="margin-top:8px">${lineSvg(t,[{v,c:'#7A4DD8',name:'Strangle'},{v:vw,c:'#B26B00',name:'Running avg',dash:1,w:1.5}],{fmt:x=>x.toFixed(0)})}</div></div>`;
+ }
+ box.innerHTML=head+h;
+}
+
+const HOME_TILES=[['trend','Trending OI','trend'],['spurt','OI Spurt','spurt'],['strad','Straddle','strad'],['@algo','Algo','algo']];
+$('hometiles').innerHTML=HOME_TILES.map(([id,n,ic])=>`<button class="tile" onclick="openTool('${id}')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[ic]}</svg></i>${n}</button>`).join('');
+renderToolGrid();
 
 load();setInterval(load,1000);setInterval(()=>drawChart(false),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
