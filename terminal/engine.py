@@ -39,6 +39,19 @@ def point_mult(und, lot, mult):
     return mult or 1
 
 
+def _deep(obj, keys):
+    """First value for any of `keys` anywhere inside nested dicts."""
+    if isinstance(obj, dict):
+        for k in keys:
+            if obj.get(k) not in (None, ""):
+                return obj[k]
+        for v in obj.values():
+            r = _deep(v, keys)
+            if r is not None:
+                return r
+    return None
+
+
 def hm(t):
     return t.hour * 100 + t.minute
 
@@ -187,6 +200,44 @@ class Ctx:
                 s = self.d.spot(und)
             v = s or v
             self._fut[und] = (time.time(), v)
+        return v
+
+    def front_future(self, und):
+        """LTP of the nearest-expiry MCX future from Kotak (what Tradetron's ATM() keyword anchors to).
+        Cached 5 s. None if Kotak doesn't answer."""
+        import re
+        t, v = self._ffut.get(und, (0, None)) if hasattr(self, "_ffut") else (0, None)
+        self._ffut = getattr(self, "_ffut", {})
+        if time.time() - t < 5 and v:
+            return v
+        v = None
+        try:
+            r = self.d.c.option_chain(exchange=UNDERLYINGS[und]["fo"], underlying=und, instrument_type="fut")
+            d = r.get("data") if isinstance(r.get("data"), dict) else r
+            futs = d.get("fut") or []
+            today = now_ist().date()
+            best = None
+            for i, f in enumerate(futs):
+                ltp = fnum(_deep(f, ("ltp",)))
+                if not ltp:
+                    continue
+                sym = str(_deep(f, ("symbol", "trdSym", "pTrdSymbol")) or "")
+                m = re.search(re.escape(und) + r"(\d{2})([A-Z]{3})(\d{2})", sym.upper())
+                exp = None
+                if m:
+                    try:
+                        exp = datetime.strptime(m.group(1) + m.group(2).title() + m.group(3), "%d%b%y").date()
+                    except ValueError:
+                        exp = None
+                if exp is not None and exp < today:
+                    continue
+                key = (exp is None, exp or today, i)      # dated contracts first, nearest expiry, then list order
+                if best is None or key < best[0]:
+                    best = (key, ltp)
+            v = best and best[1]
+        except Exception:
+            v = None
+        self._ffut[und] = (time.time(), v)
         return v
 
     def synth(self, und):
@@ -764,17 +815,30 @@ class GoldenGoldMini(Strategy):
         if not (1528 <= x < 2300):
             return
         ex = self.c.expiries("GOLDM")
-        fut = self.c.spot("GOLDM")
+        # Tradetron ATM('Goldm', 0) = near-month GOLDM future LTP rounded to the 500 strike step.
+        # Checked on 10, 11, 14, 15, 16 Dec: front future at 15:28 rounded to 500 = Tradetron's strike
+        # every day. The recorder's synthetic future tracked the next month (16 Dec: 125600 -> 125500).
+        fut = self.c.front_future("GOLDM")
+        src = "future"
+        if not fut and x >= 1535:                    # Kotak future quote failing: last resort
+            fut, src = self.c.synth("GOLDM"), "synthetic"
+            if fut and not st.get("synth_warned"):
+                st["synth_warned"] = True
+                self.log(f"gold future quote not available, using synthetic {fut:.0f} for ATM "
+                         "(strike may differ from Tradetron)", push=True)
         if not ex or not fut:
             st["status"] = "waiting for gold future price"
             return
+        step = UNDERLYINGS["GOLDM"].get("step", 500)
+        want = math.floor(fut / step + 0.5) * step                   # half rounds up
         strikes = self.c.m.strikes_for("GOLDM", ex[0]) or []
         if not strikes:
-            self.c.leg("GOLDM", ex[0], round(fut / 500) * 500, "CE")      # loads the chain
+            self.c.leg("GOLDM", ex[0], want, "CE")                         # loads the chain
             strikes = self.c.m.strikes_for("GOLDM", ex[0]) or []
         if not strikes:
             return
-        atm = min(strikes, key=lambda k: abs(k - fut))
+        atm = min(strikes, key=lambda k: (abs(k - want), k))
+        self.log(f"ATM {atm:g} from {src} {fut:.0f}")
         for ot in ("PE", "CE"):
             n = self.c.leg("GOLDM", ex[0], atm, ot)
             px = n and self.order(n, "SELL", self.LOTS, f"entry {ot}")
