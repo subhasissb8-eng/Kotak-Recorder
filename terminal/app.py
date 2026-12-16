@@ -6,6 +6,8 @@ Caddy in front gives HTTPS; one password (TERMINAL_PASSWORD in config/.env).
 import hashlib
 import hmac
 import os
+import re
+import json
 import threading
 import time
 
@@ -165,6 +167,60 @@ def state():
     }
 
 
+SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
+SETTINGS_DEFAULT = {"name": "Subhasis", "theme": "auto", "accent": "#3164F4", "header": "navy", "text": "normal",
+                    "pnl": "greenred", "rows": "comfy", "start": "home",
+                    "home": {"idx": True, "tiles": True, "pnl": True, "oi": True}}
+SETTINGS_CHOICES = {"theme": ("auto", "light", "dark"), "header": ("navy", "accent", "charcoal"),
+                    "text": ("small", "normal", "large"), "pnl": ("greenred", "blueorange"),
+                    "rows": ("comfy", "compact"), "start": ("home", "chain", "tools", "build", "pos")}
+
+
+def load_settings():
+    s = json.loads(json.dumps(SETTINGS_DEFAULT))
+    try:
+        with open(SETTINGS_PATH) as f:
+            saved = json.load(f)
+        s.update({k: v for k, v in saved.items() if k in s and k != "home"})
+        s["home"].update({k: bool(v) for k, v in (saved.get("home") or {}).items() if k in s["home"]})
+    except Exception:
+        pass
+    return s
+
+
+@app.get("/api/settings")
+def get_settings():
+    return {**load_settings(), "server": {"name": "Engine-1", "region": "AWS Mumbai", "ip": "13.205.114.218",
+                                          "broker": "Kotak Neo", "mode": "Paper", "version": VERSION}}
+
+
+@app.post("/api/settings")
+async def save_settings(request: Request):
+    b = await request.json()
+    s = load_settings()
+    for k, choices in SETTINGS_CHOICES.items():
+        if b.get(k) in choices:
+            s[k] = b[k]
+    if isinstance(b.get("accent"), str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", b["accent"]):
+        s["accent"] = b["accent"]
+    if isinstance(b.get("name"), str):
+        s["name"] = b["name"].strip()[:30] or "Trader"
+    if isinstance(b.get("home"), dict):
+        s["home"].update({k: bool(v) for k, v in b["home"].items() if k in s["home"]})
+    tmp = SETTINGS_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(s, f)
+    os.replace(tmp, SETTINGS_PATH)
+    return {"ok": True, "settings": s}
+
+
+@app.post("/logout")
+def logout():
+    r = JSONResponse({"ok": True})
+    r.delete_cookie("tt")
+    return r
+
+
 @app.get("/api/tools/series")
 def tools_series(und: str = None):
     return tools.series(und or market.und)
@@ -296,7 +352,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "trend-1"
+VERSION = "settings-1"
 
 
 @app.get("/api/version")

@@ -10,10 +10,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:#f4f5f7;--card:#fff;--ink:#14171c;--mut:#6b7280;--line:#e3e6eb;--soft:#f0f2f5;
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#14171c;--mut:#6b7280;--line:#e3e6eb;--soft:#f0f2f5;
  --acc:#1f6feb;--g:#118a3e;--gbg:#e3f5ea;--r:#d1242f;--rbg:#fde8e8;--amb:#b26b00;--ambbg:#fff4dc;--atm:#fff7d6;--itm:#f7f9fc}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1015;--card:#161a21;--ink:#e7eaf0;--mut:#8b94a3;--line:#262d38;--soft:#1d232c;
- --g:#3fb96b;--gbg:#123321;--r:#f0565f;--rbg:#3a1518;--amb:#f2b33d;--ambbg:#33280f;--atm:#2f2a12;--itm:#1a1f27}}
+html[data-theme=dark]{--bg:#0d1015;--card:#161a21;--ink:#e7eaf0;--mut:#8b94a3;--line:#262d38;--soft:#1d232c;
+ --g:#3fb96b;--gbg:#123321;--r:#f0565f;--rbg:#3a1518;--amb:#f2b33d;--ambbg:#33280f;--atm:#2f2a12;--itm:#1a1f27}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.35 -apple-system,system-ui,"Segoe UI",sans-serif;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 .num{font-variant-numeric:tabular-nums}
@@ -95,8 +95,8 @@ header{position:sticky!important;top:0!important;border-radius:0 0 18px 18px!imp
 .mini b{font-size:15px}.mini b.g{color:#4BE0A6}.mini b.r{color:#FF7A7F}.exitbtn.sm{margin-left:auto;padding:7px 12px;font-size:13px;border-radius:10px}
 :root{--bg:#EEF1F6;--card:#fff;--ink:#0F1B33;--mut:#66728A;--line:#E1E6EE;--soft:#F3F5F9;--acc:#3164F4;--g:#0E9F6E;--gbg:#E2F6EE;--r:#E5484D;--rbg:#FDEBEC;
  --amb:#A86A00;--ambbg:#FFF5DB;--atm:#FFF6D9;--itm:#F7F9FC;--nav:#132447;--nav2:#1B2F59}
-@media(prefers-color-scheme:dark){:root{--bg:#0B1220;--card:#141D2E;--ink:#E6EBF4;--mut:#8C98AE;--line:#22304A;--soft:#1A2538;--gbg:#0F3126;--rbg:#3A171B;
- --ambbg:#33280F;--amb:#F5B014;--atm:#2C2814;--itm:#172133;--nav:#0F1C38;--nav2:#172A50}}
+html[data-theme=dark]{--bg:#0B1220;--card:#141D2E;--ink:#E6EBF4;--mut:#8C98AE;--line:#22304A;--soft:#1A2538;--gbg:#0F3126;--rbg:#3A171B;
+ --ambbg:#33280F;--amb:#F5B014;--atm:#2C2814;--itm:#172133;--nav:#0F1C38;--nav2:#172A50}
 body{font-family:Manrope,-apple-system,system-ui,sans-serif;font-feature-settings:"tnum" 1;letter-spacing:-.005em}
 header{background:linear-gradient(180deg,var(--nav),var(--nav2));color:#fff;border:0;border-radius:0 0 22px 22px;padding:calc(10px + env(safe-area-inset-top)) 14px 12px;box-shadow:0 6px 20px #13244733}
 .hrow{display:flex;align-items:center;gap:8px}
@@ -112,7 +112,7 @@ header .appsw{background:#ffffff14;border-color:#ffffff22}header .appsw a{color:
 .ix svg{width:100%;height:30px;margin-top:6px;display:block}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 14px}
 .tile{font:inherit;border:0;background:none;color:var(--ink);font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0}
-.tile i{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:#3164F41A;color:var(--acc)}
+.tile i{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 11%,transparent);color:var(--acc)}
 .tile i svg{width:24px;height:24px}.tile:active i{transform:scale(.94)}
 .pcard{background:linear-gradient(160deg,var(--nav),var(--nav2));color:#fff;border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 8px 22px #13244733}
 .pcard .stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;background:#ffffff10;border-radius:12px;padding:8px 0}
@@ -128,7 +128,7 @@ header .appsw{background:#ffffff14;border-color:#ffffff22}header .appsw a{color:
 #toolbox select{font-weight:700}
 .dots td{padding:6px 2px}.trend{display:inline-block;min-width:108px;padding:6px 8px;border-radius:8px;color:#fff;font-weight:700;font-size:12px}
 .trend.up{background:#0E9F6E}.trend.dn{background:#E5484D}.trend.fl{background:#8C98AE}
-.dot3{display:inline-grid;place-items:center;width:34px;height:28px;border-radius:8px;color:#fff;font-weight:800}.dot3.up{background:#0E9F6E}.dot3.dn{background:#E5484D}.dot3.fl{background:#3164F4}
+.dot3{display:inline-grid;place-items:center;width:34px;height:28px;border-radius:8px;color:#fff;font-weight:800}.dot3.up{background:#0E9F6E}.dot3.dn{background:#E5484D}.dot3.fl{background:var(--acc)}
 tr.exts td{background:var(--rbg)}tr.extb td{background:var(--gbg)}
 .hero{display:flex;align-items:flex-end;justify-content:space-between;margin-top:12px}
 .hero small,.quote small{display:block;color:#9FB0D0;font-size:11.5px;font-weight:600}
@@ -144,10 +144,10 @@ tr.exts td{background:var(--rbg)}tr.extb td{background:var(--gbg)}
 main{padding:12px 12px}
 .card{border-radius:16px;padding:12px;margin-bottom:12px;border-color:var(--line)}
 .banner{margin:12px 12px 0;border-radius:14px;font-weight:600}
-.btn{border-radius:10px}.btn.blue{box-shadow:0 4px 12px #3164F444}
+.btn{border-radius:10px}.btn.blue{box-shadow:0 4px 12px color-mix(in srgb,var(--acc) 30%,transparent)}
 .seg{border-radius:11px}.seg button{border-radius:9px;padding:7px 4px}
-.b,.s{border-radius:8px;font-size:12px}.b{background:#E7EEFF;color:var(--acc)}.s{background:var(--rbg);color:var(--r)}
-@media(prefers-color-scheme:dark){.b{background:#1E2D52}}
+.b,.s{border-radius:8px;font-size:12px}.b{background:color-mix(in srgb,var(--acc) 12%,var(--card));color:var(--acc)}.s{background:var(--rbg);color:var(--r)}
+html[data-theme=dark] .b{background:color-mix(in srgb,var(--acc) 22%,var(--card))}
 tr.atm td{background:var(--atm);font-weight:700}tr.atm td:first-child{box-shadow:inset 3px 0 0 #F5B014}
 td{border-top-color:var(--line)}th{font-weight:700}
 .grid div{border-radius:11px;padding:8px}
@@ -155,16 +155,46 @@ td{border-top-color:var(--line)}th{font-weight:700}
 nav{background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line);padding:4px 4px env(safe-area-inset-bottom)}
 nav button{font-size:11px;padding:6px 0 7px;color:var(--mut)}
 nav svg{width:40px;height:26px;padding:3px 9px;border-radius:999px;transition:background .18s}
-nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
+nav button.on{color:var(--acc)}nav button.on svg{background:color-mix(in srgb,var(--acc) 13%,transparent)}
 .tpl{border-radius:14px}.pill button{padding:8px 4px}
 .ac h3{font-size:16px;font-weight:800}
-</style></head><body>
+
+/* ===== settings-driven ===== */
+html[data-theme=dark]{color-scheme:dark}
+html[data-pnl=bo]{--g:#2563EB;--gbg:#E3ECFF;--r:#EA580C;--rbg:#FFEBDC}
+html[data-pnl=bo][data-theme=dark]{--g:#6EA1FF;--gbg:#14254A;--r:#FF9A55;--rbg:#3A2210}
+html[data-pnl=bo] .hero .big.g,html[data-pnl=bo] .chg.g{color:#8DB6FF}html[data-pnl=bo] .hero .big.r,html[data-pnl=bo] .chg.r{color:#FFB07A}
+html[data-rows=compact] #chainT td,html[data-rows=compact] .ttab td{padding-top:3px;padding-bottom:3px}
+html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
+.avatar{width:32px;height:32px;border-radius:50%;border:0;background:#ffffff1f;color:#fff;font:inherit;font-weight:800;font-size:13.5px;margin-left:10px;display:grid;place-items:center}
+.avatar:active{transform:scale(.94)}
+.prof{display:flex;align-items:center;gap:14px}.prof .big{width:58px;height:58px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-weight:800;font-size:22px;flex:0 0 auto}
+.prof input{font:inherit;font-size:18px;font-weight:800;border:0;border-bottom:1.5px dashed var(--line);background:none;color:var(--ink);width:100%;padding:2px 0}
+.prof input:focus{outline:none;border-bottom-color:var(--acc)}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
+.card>b+.setrow{border-top:0;margin-top:4px}
+.setrow>span{font-weight:700;font-size:14px}.setrow small{display:block;color:var(--mut);font-weight:500;font-size:11.5px}
+.setrow .seg{flex:0 0 auto;width:auto}.setrow .seg button{padding:6px 10px;font-size:12.5px;flex:0 0 auto}
+.setrow.stack{flex-direction:column;align-items:stretch;gap:8px}.setrow.stack .seg{width:100%}.setrow.stack .seg button{flex:1}
+.sw{display:flex;gap:8px;flex-wrap:nowrap;justify-content:flex-end}.sw button{width:26px;height:26px;flex:0 0 auto;border-radius:50%;border:0}
+.sw button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:13.5px}.kv span{color:var(--mut)}.kv b{text-align:right}
+.tgl{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;transition:background .15s;flex:0 0 auto;margin:0}
+.tgl:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
+.tgl:checked{background:var(--acc)}.tgl:checked:after{left:21px}
+</style><script>
+(function(){let s={};try{s=JSON.parse(localStorage.getItem('e1set')||'{}')}catch(e){}
+ const d=document.documentElement,dark=s.theme==='dark'||((s.theme||'auto')==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+ d.dataset.theme=dark?'dark':'light';if(s.pnl==='blueorange')d.dataset.pnl='bo';if(s.rows)d.dataset.rows=s.rows;
+ if(s.accent)d.style.setProperty('--acc',s.accent);})();
+</script>
+</head><body>
 
 <header>
  <div class="hrow">
-  <span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9" r="2.2" fill="#F5B014"/></svg><span id="ttl">Home</span></span>
+  <span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" style="fill:var(--acc)"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9" r="2.2" fill="#F5B014"/></svg><span id="ttl">Home</span></span>
   <span class="badge">Paper</span>
-  <span class="clock num"><span id="dot" class="dot"></span><span id="clock">--:--:--</span></span>
+  <span class="clock num"><span id="dot" class="dot"></span><span id="clock">--:--:--</span></span><button class="avatar" id="avatar" onclick="go('me')" aria-label="Profile and settings">S</button>
  </div>
  <div class="hrow" style="margin-top:9px"><select id="und"></select><select id="exp"></select>
   <span class="appsw" style="margin-left:auto"><a class="on" href="/">Terminal</a><a href="/desk">Desk</a></span></div>
@@ -174,18 +204,44 @@ nav button.on{color:var(--acc)}nav button.on svg{background:#3164F41F}
 <main>
  <!-- HOME -->
  <section id="t-home" class="tab on">
-  <div class="idx" id="idx"></div>
-  <div class="tiles" id="hometiles"></div>
-  <div class="pcard num">
+  <div class="idx" id="idx" data-hs="idx"></div>
+  <div class="tiles" id="hometiles" data-hs="tiles"></div>
+  <div class="pcard num" data-hs="pnl">
    <div class="hero" style="margin-top:0"><div><small>P&amp;L today</small><span id="mtm" class="big">₹0</span></div>
     <button class="exitbtn" onclick="exitAll()">Exit all</button></div>
    <div class="stats"><div><small>Open legs</small><b id="hOpen">0</b></div><div><small>Stop</small><b id="stopv">off</b></div><div><small>Captured</small><b id="capt">—</b></div></div>
   </div>
-  <div class="card"><div class="oih"><b>Open interest</b><span class="mut num" id="oit" style="font-size:12px"></span></div>
+  <div class="card" data-hs="oi"><div class="oih"><b>Open interest</b><span class="mut num" id="oit" style="font-size:12px"></span></div>
    <div class="grid num" id="oistat" style="grid-template-columns:repeat(3,1fr);margin-top:10px"></div>
    <div id="oichart" style="margin-top:8px"></div>
    <div class="leg2"><span><i style="background:#0E9F6E"></i>Call OI</span><span><i style="background:#E5484D"></i>Put OI</span><span>Lower bars: change today</span></div></div>
  </section>
+
+ <!-- PROFILE & SETTINGS -->
+ <section id="t-me" class="tab">
+  <div class="card prof"><div class="big" id="meInit">S</div><div style="flex:1"><input id="meName" maxlength="30" aria-label="Your name"><div class="mut" style="font-size:12.5px;margin-top:3px">Tap your name to change it</div></div></div>
+  <div class="card"><b style="font-size:15px">Account</b><div class="kv num" id="meKv" style="margin-top:10px"></div></div>
+  <div class="card"><b style="font-size:15px">Appearance</b>
+   <div class="setrow stack"><span>Theme</span><div class="seg" id="stTheme"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+   <div class="setrow"><span>Accent colour</span><div class="sw" id="stAcc"></div></div>
+   <div class="setrow stack"><span>Header</span><div class="seg" id="stHead"><button data-v="navy">Navy</button><button data-v="accent">Accent</button><button data-v="charcoal">Charcoal</button></div></div>
+   <div class="setrow stack"><span>Text size</span><div class="seg" id="stText"><button data-v="small">A−</button><button data-v="normal">A</button><button data-v="large">A+</button></div></div>
+   <div class="setrow stack"><span>Profit / loss colours<small>Blue/orange is easier on colour-blind eyes</small></span><div class="seg" id="stPnl"><button data-v="greenred">Green/Red</button><button data-v="blueorange">Blue/Orange</button></div></div>
+   <div class="setrow stack"><span>Table rows</span><div class="seg" id="stRows"><button data-v="comfy">Roomy</button><button data-v="compact">Compact</button></div></div>
+  </div>
+  <div class="card"><b style="font-size:15px">Home screen</b>
+   <div class="setrow"><span>Opens on</span><select id="stStart"><option value="home">Home</option><option value="chain">Chain</option><option value="tools">Tools</option><option value="build">Builder</option><option value="pos">Positions</option></select></div>
+   <div class="setrow"><span>Index cards</span><input type="checkbox" class="tgl" data-h="idx"></div>
+   <div class="setrow"><span>Shortcuts</span><input type="checkbox" class="tgl" data-h="tiles"></div>
+   <div class="setrow"><span>P&amp;L card</span><input type="checkbox" class="tgl" data-h="pnl"></div>
+   <div class="setrow"><span>Open interest chart</span><input type="checkbox" class="tgl" data-h="oi"></div>
+  </div>
+  <div class="card"><b style="font-size:15px">More</b>
+   <div class="setrow"><span>Reset appearance<small>Back to navy and blue</small></span><button class="btn sm" onclick="stReset()">Reset</button></div>
+   <div class="setrow"><span>Sign out<small>You'll need your password again</small></span><button class="btn sm" style="color:var(--r)" onclick="signOut()">Sign out</button></div>
+  </div>
+ </section>
+
 
  <!-- TOOLS -->
  <section id="t-tools" class="tab"><div id="toolgrid"></div></section>
@@ -328,11 +384,11 @@ function ask(title,body,go){
 function closeSheet(){$('sheet').classList.remove('on')}
 
 // ---------- selectors / tabs
-const TTL={tools:'Tools',tool:'Tool',home:'Home',chain:'Option chain',build:'Strategy builder',pos:'Positions',algo:'Algo',chart:'Chart',risk:'Risk rules',log:'Trade log'};
+const TTL={me:'Settings',tools:'Tools',tool:'Tool',home:'Home',chain:'Option chain',build:'Strategy builder',pos:'Positions',algo:'Algo',chart:'Chart',risk:'Risk rules',log:'Trade log'};
 let tab='home';
 function go(t){tab=t;document.querySelectorAll('#nav button').forEach(x=>x.classList.toggle('on',x.dataset.t===(t==='tool'?'tools':t)));
  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.id==='t-'+t));$('ttl').textContent=TTL[t]||'Engine-1';
- window.scrollTo(0,0);if(t==='chart')drawChart(true);if(t==='home')homeAt=0;render();}
+ window.scrollTo(0,0);if(t==='chart')drawChart(true);if(t==='me')renderMe();if(t==='home')homeAt=0;render();}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
 function segInit(id,cb){document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.toggle('on',x===b));cb(b.dataset.v)})}
@@ -495,7 +551,7 @@ function supertrend(c,n=10,m=3){
   out.push({time:t,value:dir===1?fl:fu,color:dir===1?'#118a3e':'#d1242f'})}
  return out}
 function mkChart(){
- const dark=matchMedia('(prefers-color-scheme: dark)').matches;
+ const dark=document.documentElement.dataset.theme==='dark';
  chart=LightweightCharts.createChart($('chart'),{autoSize:true,layout:{background:{color:'transparent'},textColor:dark?'#c9d1d9':'#333'},
   grid:{vertLines:{color:dark?'#222831':'#eef0f3'},horzLines:{color:dark?'#222831':'#eef0f3'}},
   timeScale:{timeVisible:true,secondsVisible:false},rightPriceScale:{borderVisible:false},crosshair:{mode:0}});
@@ -657,9 +713,9 @@ function bPlace(){
 // ---------- HOME: index cards, OI by strike
 let homeAt=0;
 function spark(v,up){if(!v||v.length<2)return '<svg viewBox="0 0 100 30"></svg>';
- const mn=Math.min(...v),mx=Math.max(...v),r=mx-mn||1,c=up?'#0E9F6E':'#E5484D';
+ const mn=Math.min(...v),mx=Math.max(...v),r=mx-mn||1,c=up?'var(--g)':'var(--r)';
  const pts=v.map((y,i)=>`${(i/(v.length-1)*100).toFixed(1)},${(28-(y-mn)/r*26).toFixed(1)}`).join(' ');
- return `<svg viewBox="0 0 100 30" preserveAspectRatio="none"><polygon points="0,30 ${pts} 100,30" fill="${c}" opacity=".16"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
+ return `<svg viewBox="0 0 100 30" preserveAspectRatio="none"><polygon points="0,30 ${pts} 100,30" style="fill:${c}" opacity=".16"/><polyline points="${pts}" fill="none" style="stroke:${c}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
 async function loadHome(){
  if(Date.now()-homeAt<3000)return;homeAt=Date.now();
  let H;try{const r=await fetch('/api/home');if(!r.ok)return;H=await r.json()}catch(e){return}
@@ -796,13 +852,13 @@ function drawTool(){
  }else if(tool==='oic'){
   const tc=co.map(sum),tp=po.map(sum);
   h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>Call OI</small><b>${fOI(tc[n])}</b></div><div><small>Put OI</small><b>${fOI(tp[n])}</b></div><div><small>PCR</small><b>${(tp[n]/tc[n]).toFixed(2)}</b></div></div>
-   <div style="margin-top:8px">${lineSvg(t,[{v:tc,c:'#0E9F6E',name:'Call OI'},{v:tp,c:'#E5484D',name:'Put OI'},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):fOI(v)})}</div>
+   <div style="margin-top:8px">${lineSvg(t,[{v:tc,c:'#0E9F6E',name:'Call OI'},{v:tp,c:'#E5484D',name:'Put OI'},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):fOI(v)})}</div>
    <div class="mut tnote">Total open interest of ${K.length} strikes around ATM, minute by minute.</div></div>`;
  }else if(tool==='optc'){
   if(tOpt.k==null||!K.includes(tOpt.k))tOpt.k=TD.atm;const j=K.indexOf(tOpt.k),v=(tOpt.ot==='CE'?cl:pl).map(r=>r[j]),oi=(tOpt.ot==='CE'?co:po).map(r=>r[j]);
   h=`<div class="card"><div class="row" style="gap:8px"><select onchange="tOpt.k=+this.value;drawTool()">${K.map(k=>`<option value="${k}" ${k===tOpt.k?'selected':''}>${kfmt(k)}</option>`).join('')}</select>${seg('ot',[['CE','CE'],['PE','PE']],tOpt.ot)}</div>
    <div class="grid num" style="grid-template-columns:repeat(3,1fr);margin-top:10px"><div><small>Premium</small><b>${f2(v[n])}</b></div><div><small>Since ${t[0]}</small><b class="${cls(v[n]-v[0])}">${v[0]?((v[n]/v[0]-1)*100).toFixed(1)+'%':'—'}</b></div><div><small>OI</small><b>${fOI(oi[n])}</b></div></div>
-   <div style="margin-top:8px">${lineSvg(t,[{v,c:tOpt.ot==='CE'?'#0E9F6E':'#E5484D',name:kfmt(tOpt.k)+' '+tOpt.ot},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(x,r)=>r?x.toFixed(0):x.toFixed(1)})}</div></div>`;
+   <div style="margin-top:8px">${lineSvg(t,[{v,c:tOpt.ot==='CE'?'#0E9F6E':'#E5484D',name:kfmt(tOpt.k)+' '+tOpt.ot},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(x,r)=>r?x.toFixed(0):x.toFixed(1)})}</div></div>`;
  }else if(tool==='spurt'){
   const i0=idxAt(tOpt.iv),L=[];K.forEach((k,j)=>{[['CE',co,cl],['PE',po,pl]].forEach(([ty,O,P])=>{const a=O[i0][j],b=O[n][j];if(!a||b==null)return;L.push({k,ty,d:b-a,pc:(b-a)/a*100,dp:(P[n][j]||0)-(P[i0][j]||0),px:P[n][j]})})});
   L.sort((x,y)=>Math.abs(y.d)-Math.abs(x.d));
@@ -816,7 +872,7 @@ function drawTool(){
   h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>PCR now</small><b>${pcr[n].toFixed(2)}</b></div><div><small>PCR at ${t[0]}</small><b>${pcr[0].toFixed(2)}</b></div><div><small>Max pain</small><b>${kfmt(mp)}</b></div>
    <div><small>Call OI chg</small><b class="${cls(tc[n]-tc[0])}">${fOI(tc[n]-tc[0])}</b></div><div><small>Put OI chg</small><b class="${cls(tp[n]-tp[0])}">${fOI(tp[n]-tp[0])}</b></div><div><small>Spot</small><b>${kfmt(TD.spot[n].toFixed(0))}</b></div>
    <div><small>Max call OI</small><b class="g">${kfmt(mc)}</b></div><div><small>Max put OI</small><b class="r">${kfmt(mpk)}</b></div><div><small>Range</small><b>${kfmt(mpk)}–${kfmt(mc)}</b></div></div>
-   <div style="margin-top:10px"><b style="font-size:14px">PCR through the day</b>${lineSvg(t,[{v:pcr,c:'#B26B00',name:'PCR'},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(2)})}</div></div>`;
+   <div style="margin-top:10px"><b style="font-size:14px">PCR through the day</b>${lineSvg(t,[{v:pcr,c:'#B26B00',name:'PCR'},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(2)})}</div></div>`;
  }else if(tool==='premt'){
   const vis=K.slice(Math.max(0,ai-8),ai+9),pc=(a,b)=>a?((b/a-1)*100):null;
   h=`<div class="card"><div class="mut tnote">Premium now vs ${t[0]}</div><table class="num ttab"><tr><th>CE</th><th>%</th><th>Strike</th><th>PE</th><th>%</th></tr>${vis.map(k=>{const j=K.indexOf(k),a=pc(cl[0][j],cl[n][j]),b=pc(pl[0][j],pl[n][j]);
@@ -835,7 +891,7 @@ function drawTool(){
   const atmIV=t.map((x,i)=>{const j=ai,Ti=T+(n-i)/(375*365);const a=impVol(cl[i][j],TD.spot[i],K[j],Ti,true),b=impVol(pl[i][j],TD.spot[i],K[j],Ti,false);return a&&b?(a+b)*50:null});
   h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>ATM IV now</small><b>${atmIV[n]?atmIV[n].toFixed(1)+'%':'—'}</b></div><div><small>At ${t[0]}</small><b>${atmIV[0]?atmIV[0].toFixed(1)+'%':'—'}</b></div><div><small>Days to expiry</small><b>${T!=null?(T*365).toFixed(1):'—'}</b></div></div>
    <div style="margin-top:10px"><b style="font-size:14px">IV by strike now</b>${lineSvg(vis.map(k=>String(k)),[{v:civ,c:'#0E9F6E',name:'Call IV (OTM)'},{v:piv,c:'#E5484D',name:'Put IV (OTM)'}],{fmt:v=>v.toFixed(1)+'%'})}</div>
-   <div style="margin-top:6px"><b style="font-size:14px">ATM IV through the day</b>${lineSvg(t,[{v:atmIV,c:'#7A4DD8',name:'ATM IV'},{v:TD.spot,c:'#3164F4',name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(1)+'%'})}</div>
+   <div style="margin-top:6px"><b style="font-size:14px">ATM IV through the day</b>${lineSvg(t,[{v:atmIV,c:'#7A4DD8',name:'ATM IV'},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(1)+'%'})}</div>
    <div class="mut tnote">IV is worked out from last traded prices (Black-Scholes, no interest rate), so treat it as approximate.</div></div>`;
  }else if(tool==='strang'){
   const w=tOpt.w,st=K[1]-K[0],v=t.map((x,i)=>{const a=Math.round(TD.spot[i]/st)*st,c=K.indexOf(a+w*st),p=K.indexOf(a-w*st);return c>=0&&p>=0&&cl[i][c]&&pl[i][p]?cl[i][c]+pl[i][p]:null});
@@ -850,6 +906,50 @@ function drawTool(){
 const HOME_TILES=[['dots','Trend','compass'],['trend','Trending OI','trend'],['spurt','OI Spurt','spurt'],['@algo','Algo','algo']];
 $('hometiles').innerHTML=HOME_TILES.map(([id,n,ic])=>`<button class="tile" onclick="openTool('${id}')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[ic]}</svg></i>${n}</button>`).join('');
 renderToolGrid();
+
+// ---------- PROFILE & SETTINGS (saved on Engine-1, cached on the phone)
+const ACCENTS=[['#3164F4','Blue'],['#0F9AA8','Teal'],['#7A4DD8','Purple'],['#4F46E5','Indigo'],['#E8710A','Orange'],['#9B1C1C','Maroon']];
+const ACC=()=>getComputedStyle(document.documentElement).getPropertyValue('--acc').trim()||'#3164F4';
+let ST=null,stTimer=null;
+function shade(hex,f){const n=parseInt(hex.slice(1),16),c=[n>>16,n>>8&255,n&255].map(v=>Math.round(v*(1-f)));return'#'+c.map(v=>v.toString(16).padStart(2,'0')).join('')}
+function applySettings(s){
+ const d=document.documentElement,before=d.dataset.theme;
+ const dark=s.theme==='dark'||(s.theme==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
+ d.dataset.theme=dark?'dark':'light';
+ if(s.pnl==='blueorange')d.dataset.pnl='bo';else delete d.dataset.pnl;
+ d.dataset.rows=s.rows;d.style.setProperty('--acc',s.accent);
+ const ts={small:'92%',normal:'100%',large:'115%'}[s.text]||'100%';d.style.setProperty('-webkit-text-size-adjust',ts);d.style.setProperty('text-size-adjust',ts);
+ const H={navy:dark?['#0F1C38','#172A50']:['#132447','#1B2F59'],accent:[shade(s.accent,.35),shade(s.accent,.12)],charcoal:['#1B1E23','#2A2E35']}[s.header]||['#132447','#1B2F59'];
+ d.style.setProperty('--nav',H[0]);d.style.setProperty('--nav2',H[1]);
+ const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=H[0];
+ document.querySelectorAll('[data-hs]').forEach(e=>e.style.display=s.home[e.dataset.hs]?'':'none');
+ const ini=(s.name||'S').trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'S';$('avatar').textContent=ini;$('meInit').textContent=ini;
+ if(before!==d.dataset.theme&&typeof chart!=='undefined'&&chart)chart.applyOptions({layout:{textColor:dark?'#c9d1d9':'#333'},grid:{vertLines:{color:dark?'#222831':'#eef0f3'},horzLines:{color:dark?'#222831':'#eef0f3'}}});
+ try{localStorage.setItem('e1set',JSON.stringify(s))}catch(e){}
+ if(tab==='me')renderMe();
+}
+function stSave(){clearTimeout(stTimer);stTimer=setTimeout(async()=>{try{const{server,...body}=ST;
+ const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw 0}catch(e){toast('Settings not saved: Engine-1 did not answer')}},400)}
+function stSet(k,v){if(!ST)return;ST[k]=v;applySettings(ST);stSave()}
+function renderMe(){
+ if(!ST)return;const sv=ST.server||{};
+ if(document.activeElement!==$('meName'))$('meName').value=ST.name||'';
+ $('meKv').innerHTML=`<span>Broker</span><b>${sv.broker||'Kotak Neo'}</b><span>Mode</span><b><span class="badge" style="background:var(--ambbg);color:var(--amb)">${sv.mode||'Paper'}</span></b>
+  <span>Server</span><b>${sv.name||'Engine-1'} · ${sv.region||''}</b><span>Static IP</span><b>${sv.ip||'—'}</b><span>Version</span><b>${sv.version||'—'}</b>`;
+ [['stTheme','theme'],['stHead','header'],['stText','text'],['stPnl','pnl'],['stRows','rows']].forEach(([id,k])=>$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===ST[k])));
+ $('stAcc').innerHTML=ACCENTS.map(([c,n])=>`<button style="background:${c}" class="${c.toLowerCase()===ST.accent.toLowerCase()?'on':''}" aria-label="${n}" onclick="stSet('accent','${c}')"></button>`).join('');
+ $('stStart').value=ST.start;
+ document.querySelectorAll('#t-me .tgl').forEach(x=>x.checked=!!ST.home[x.dataset.h]);
+}
+[['stTheme','theme'],['stHead','header'],['stText','text'],['stPnl','pnl'],['stRows','rows']].forEach(([id,k])=>$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>stSet(k,b.dataset.v)));
+$('stStart').onchange=e=>stSet('start',e.target.value);
+document.querySelectorAll('#t-me .tgl').forEach(x=>x.onchange=()=>{ST.home={...ST.home,[x.dataset.h]:x.checked};applySettings(ST);stSave()});
+$('meName').onchange=e=>stSet('name',e.target.value.trim()||'Trader');
+function stReset(){Object.assign(ST,{theme:'auto',accent:'#3164F4',header:'navy',text:'normal',pnl:'greenred',rows:'comfy'});applySettings(ST);stSave();toast('Appearance reset')}
+async function signOut(){if(!confirm('Sign out of Engine-1 on this phone?'))return;try{await fetch('/logout',{method:'POST'})}catch(e){}location.href='/login'}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(ST&&ST.theme==='auto')applySettings(ST)});
+(async()=>{try{const r=await fetch('/api/settings');if(!r.ok)return;ST=await r.json();applySettings(ST);
+ if(tab==='home'&&ST.start&&ST.start!=='home')go(ST.start)}catch(e){}})();
 
 load();setInterval(load,1000);setInterval(()=>drawChart(false),10000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
