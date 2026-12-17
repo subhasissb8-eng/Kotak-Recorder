@@ -1100,6 +1100,53 @@ class Engine:
                 self._rng = {}
         return self._rng
 
+    def _curve_get(self, day):
+        if getattr(self, "_curve_day", "") != day:
+            self._curve_day, self._curve = day, {}
+            try:
+                with self.book.lock:
+                    r = self.book.db.execute("SELECT state FROM algo_state WHERE strat='_mtm_curve' AND day=?",
+                                             (day,)).fetchone()
+                self._curve = json.loads(r[0]) if r else {}
+            except Exception:
+                self._curve = {}
+        return self._curve
+
+    def mtm_at(self, name, day, hhmm):
+        """Engine-1 MTM of one strategy at (or just before) a minute, from the stored curve."""
+        cv = self._curve_get(day).get(name, {}) if day == now_ist().strftime("%Y-%m-%d") else {}
+        if not cv:
+            try:
+                with self.book.lock:
+                    r = self.book.db.execute("SELECT state FROM algo_state WHERE strat='_mtm_curve' AND day=?",
+                                             (day,)).fetchone()
+                cv = (json.loads(r[0]) if r else {}).get(name, {})
+            except Exception:
+                cv = {}
+        ks = [k for k in sorted(cv) if k <= hhmm.replace(":", "")]
+        return cv[ks[-1]] if ks else (0 if cv else None)
+
+    # ---- NSE Morning book stop (mirror of the Tradetron "NSE Morning" portfolio: Rs 10k stop loss)
+    BOOK = ("Sensex Straddle v3", "Sensex Vwap")
+    BOOK_STOP = 10000
+
+    def _book_stop(self):
+        t = now_ist()
+        if t.weekday() >= 5 or not 915 <= hm(t) <= 1530:
+            return
+        ss = [s for s in self.strats if s.name in self.BOOK and s.enabled]
+        if not ss or not any(s.open_legs() for s in ss) or any(s.stale() for s in ss):
+            return
+        p = sum(s.pnl() for s in ss)
+        if p <= -self.BOOK_STOP:
+            for s in ss:
+                if s.open_legs() or not s.st.get("done"):
+                    s.exit_all(f"NSE Morning book stop ₹{self.BOOK_STOP:,} hit (book P&L {p:.0f})")
+                    s.st["done"] = True
+                    s.save()
+            self.ctx.push(f"NSE Morning book stop hit: book P&L {p:.0f}. Sensex strategies exited for the day.",
+                          tags="warning")
+
     def _track_range(self):
         n = time.time()
         if n - getattr(self, "_rng_at", 0) < 2:
@@ -1107,6 +1154,7 @@ class Engine:
         self._rng_at = n
         day = now_ist().strftime("%Y-%m-%d")
         rng, changed = self._range_get(day), False
+        self._curve_get(day)
         for s in self.strats:
             try:
                 pos = self.book.positions(s.name, self.ctx.ltp, day)
@@ -1124,6 +1172,22 @@ class Engine:
                 r["lo"], r["lo_t"], changed = p, now_ist().strftime("%H:%M"), True
             if p > r["hi"]:
                 r["hi"], r["hi_t"], changed = p, now_ist().strftime("%H:%M"), True
+            # 17 Dec 2026: minute-by-minute MTM, so the evening check can compare with Tradetron at the exact
+            # minute Tradetron exited (portfolio stop, manual exit, pause) instead of comparing different days
+            cv = self._curve.setdefault(s.name, {})
+            k = now_ist().strftime("%H%M")
+            if cv.get(k) != round(p):
+                cv[k] = round(p)
+                self._curve_dirty = True
+        if getattr(self, "_curve_dirty", False) and n - getattr(self, "_curve_saved", 0) > 20:
+            self._curve_saved, self._curve_dirty = n, False
+            try:
+                with self.book.lock:
+                    self.book.db.execute("INSERT OR REPLACE INTO algo_state VALUES ('_mtm_curve',?,?)",
+                                         (day, json.dumps(self._curve, separators=(",", ":"))))
+                    self.book.db.commit()
+            except Exception:
+                pass
         if changed and n - getattr(self, "_rng_saved", 0) > 10:
             self._rng_saved = n
             try:
@@ -1166,6 +1230,17 @@ class Engine:
         self._reported = day
         self.ctx.push(json.dumps(self.daily_report(day), separators=(",", ":"))[:3900],
                       title="Algo daily report " + day, tags="bar_chart")
+        for name, cv in self._curve_get(day).items():
+            ks = sorted(cv)
+            if not ks:
+                continue
+            step = max(1, math.ceil(len(ks) / 330))   # keep each message under ntfy's 4 KB
+            pts = [ks[i] for i in range(0, len(ks), step)]
+            if pts[-1] != ks[-1]:
+                pts.append(ks[-1])
+            body = {"type": "algo-mtm", "day": day, "strat": name, "curve": ",".join(f"{k}:{cv[k]}" for k in pts)}
+            time.sleep(1)
+            self.ctx.push(json.dumps(body, separators=(",", ":"))[:3900], title=f"Algo MTM {name} {day}")
 
     def _loop(self):
         while True:
@@ -1175,6 +1250,10 @@ class Engine:
                 pass
             try:
                 self._track_range()
+            except Exception:
+                pass
+            try:
+                self._book_stop()
             except Exception:
                 pass
             self._loop_t = time.time()
