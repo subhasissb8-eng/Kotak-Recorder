@@ -1,18 +1,21 @@
 #!/bin/bash
-# Read-only: is the strategy loop alive, and what does each strategy hold?
+# Read-only: loop alive? restarts? health incidents and last events.
 cd /opt/engine/terminal
-echo "CHECK timeout:$(grep -c TimeoutClient app.py) resync:$(grep -c RESYNC engine.py) started:$(systemctl show terminal -p ActiveEnterTimestamp --value | cut -c16-23) now:$(TZ=Asia/Kolkata date +%H:%M:%S)"
+echo "CHECK restarts-today:$(systemctl show terminal -p NRestarts --value) started:$(systemctl show terminal -p ActiveEnterTimestamp --value | cut -c16-23) now:$(TZ=Asia/Kolkata date +%H:%M:%S) wd120:$(grep -c '> 120' engine.py)"
 sudo /opt/engine/venv/bin/python - <<'PY'
 import json, sqlite3
 try:
-    b = json.load(open("/opt/engine/data/engine_beat.json"))
-    print("LOOP alive at", b["at"])
-    for n, s in b["strats"].items():
-        print(" ", n[:16], "on" if s.get("on") else "OFF", "DONE" if s.get("done") else "live", s.get("open"), s.get("err") or "")
+    b = json.load(open("/opt/engine/data/engine_beat.json")); print("LOOP beat at", b["at"])
 except Exception as e:
-    print("LOOP: no heartbeat yet", e)
+    print("LOOP: no heartbeat", e)
 a = sqlite3.connect("file:/opt/engine/data/algo.db?mode=ro", uri=True)
-for r in a.execute("SELECT ts,strat,msg FROM algo_events ORDER BY id DESC LIMIT 8"):
-    print("LOG", r[0][11:16], r[1][:12], "|", r[2][:70])
+try:
+    for r in a.execute("SELECT ts,kind,msg FROM health ORDER BY rowid DESC LIMIT 6"):
+        print("HEALTH", r[0][:5], r[1], "|", r[2][:70])
+except Exception as e:
+    print("HEALTH n/a", e)
+for r in a.execute("SELECT ts,strat,msg FROM algo_events ORDER BY id DESC LIMIT 4"):
+    print("LOG", r[0][11:16], r[1][:12], "|", r[2][:60])
 PY
+echo "--- last errors"; tail -400 /opt/engine/logs/terminal.log | grep -iE "traceback|error\b|Error:" | grep -v neo_api_client | tail -4 | cut -c1-160
 echo DIAG-DONE

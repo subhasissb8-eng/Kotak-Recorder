@@ -1057,7 +1057,15 @@ class Engine:
         service - systemd brings it back in 5 s, state and positions reload from the database."""
         while True:
             time.sleep(5)
-            if time.time() - self._loop_t > 30:
+            if time.time() - self._loop_t > 120:     # one call is capped at 8 s, so 120 s silent = truly stuck
+                since = (now_ist() - __import__("datetime").timedelta(minutes=30)).strftime("%H:%M:%S")
+                with self.book.lock:
+                    n = self.book.db.execute("SELECT COUNT(*) FROM health WHERE day=? AND ts>=? AND msg LIKE "
+                                             "'%auto-restarting%'", (now_ist().strftime("%Y-%m-%d"), since)).fetchone()[0]
+                if n >= 2:                  # never restart-loop: alert only
+                    self.health.note("loop_stall", "strategy loop frozen again - NOT restarting (2 restarts in 30 min)")
+                    self._loop_t = time.time()
+                    continue
                 self.health.note("loop_stall", f"strategy loop frozen {time.time() - self._loop_t:.0f}s - auto-restarting")
                 time.sleep(2)
                 flag = os.path.join(os.path.dirname(self.book.path), "planned_restart")
@@ -1175,6 +1183,7 @@ class Engine:
             except Exception:
                 pass
             for s in self.strats:
+                self._loop_t = time.time()
                 try:
                     s.roll_day()
                     if s.enabled and s.st.get("done") and s.open_legs():   # done but legs left open: flatten
