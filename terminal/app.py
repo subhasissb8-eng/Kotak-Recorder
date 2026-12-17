@@ -43,29 +43,66 @@ TOKEN = hmac.new(SECRET, b"terminal-ok", hashlib.sha256).hexdigest()
 
 
 class TimeoutClient:
-    """17 Dec 2026: a Kotak call that never returns (HTTP/2 ConnectionTerminated) froze the whole strategy
-    loop, so no SL/exit ran. Every API call now gives up after 8 s and raises instead."""
+    """17 Dec 2026: Kotak calls that never return (HTTP/2 ConnectionTerminated) froze the engine, and then
+    filled the worker pool so every later call failed and prices froze. Now: each call runs on its own thread
+    and gives up after 8 s; after 3 failures in a row the Kotak client is rebuilt (fresh connection)."""
 
-    def __init__(self, client, secs=8):
-        import concurrent.futures as cf
-        self._c, self._secs, self._pool = client, secs, cf.ThreadPoolExecutor(max_workers=12)
+    def __init__(self, factory, secs=8):
+        import threading
+        self._factory, self._secs, self._lock = factory, secs, threading.Lock()
+        self._c, self._fails, self.rebuilds = factory(), 0, 0
+
+    def _failed(self, e):
+        with self._lock:
+            self._fails += 1
+            if self._fails >= 3:
+                self._fails = 0
+                try:
+                    self._c = self._factory()
+                    self.rebuilds += 1
+                    print(f"TimeoutClient: Kotak client rebuilt after {e!r}"[:200], flush=True)
+                except Exception as e2:
+                    print(f"TimeoutClient: rebuild failed {e2!r}"[:200], flush=True)
 
     def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
         attr = getattr(self._c, name)
         if not callable(attr):
             return attr
 
         def call(*a, **k):
-            return self._pool.submit(attr, *a, **k).result(timeout=self._secs)
+            import threading
+            box = {}
+
+            def run():
+                try:
+                    box["r"] = getattr(self._c, name)(*a, **k)
+                except Exception as e:
+                    box["e"] = e
+            t = threading.Thread(target=run, daemon=True)
+            t.start()
+            t.join(self._secs)
+            if t.is_alive():
+                e = TimeoutError(f"Kotak {name} > {self._secs}s")
+                self._failed(e)
+                raise e
+            if "e" in box:
+                e = box["e"]
+                if "429" not in repr(e) and "rate limit" not in repr(e).lower():
+                    self._failed(e)
+                raise e
+            self._fails = 0
+            return box["r"]
         return call
 
 
 def make_client():
     if os.environ.get("TERMINAL_MOCK"):
         from mock_kotak import MockKotak
-        return TimeoutClient(MockKotak())
+        return TimeoutClient(MockKotak)
     from neo_api_client import NeoAPI
-    return TimeoutClient(NeoAPI(consumer_key=ENV["KOTAK_CONSUMER_KEY"], environment="prod"))
+    return TimeoutClient(lambda: NeoAPI(consumer_key=ENV["KOTAK_CONSUMER_KEY"], environment="prod"))
 
 
 os.makedirs(DATA_DIR, exist_ok=True)

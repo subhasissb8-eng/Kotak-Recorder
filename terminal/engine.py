@@ -1218,5 +1218,5 @@ class Engine:
             h = {"err": repr(e)}
         m = self.ctx.m
         h["gov"] = {"q": round(getattr(m, "q_every", 1), 1), "c": round(getattr(m, "c_every", 3), 1),
-                    "rl": getattr(m, "rl_count", 0), "loop_age": round(time.time() - getattr(self, "_loop_t", 0), 1)}
+                    "rl": getattr(m, "rl_count", 0), "rebuilds": getattr(m.c, "rebuilds", 0), "loop_age": round(time.time() - getattr(self, "_loop_t", 0), 1)}
         return {"strats": out, "events": self.book.events(n=60), "health": h}

@@ -591,7 +591,7 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
  $('algosum').innerHTML=[['Algo P&L today',inr(tot),cls(tot)],['Running',on+' of '+A.strats.length,'']].map(c=>`<div><small>${c[0]}</small><b class="${c[2]}">${c[1]}</b></div>`).join('');
  const H=A.health||{};if(H.today){const g=H.gov||{};
   $('golive').innerHTML=`<div class="card gl ${H.ready?'ok':''}"><div class="row" style="justify-content:space-between"><h3>Go-live readiness</h3><b class="${H.ready?'g':'r'}">${H.ready?'READY':'NOT READY'}</b></div>
-   <div class="st">Clean sessions in a row: <b>${H.streak} / ${H.need}</b> · loop ${g.loop_age<10?'alive':'<span class="r">STALLED '+g.loop_age+'s</span>'} · Kotak throttles today ${g.rl} · polling ${g.q}s / chain ${g.c}s</div>
+   <div class="st">Clean sessions in a row: <b>${H.streak} / ${H.need}</b> · loop ${g.loop_age<10?'alive':'<span class="r">STALLED '+g.loop_age+'s</span>'} · Kotak throttles ${g.rl} · reconnects ${g.rebuilds||0} · polling ${g.q}s / chain ${g.c}s</div>
    <div class="sess">${(H.sessions||[]).slice().reverse().map(x=>`<i class="${x.clean?'c':'x'}" title="${x.day}">${x.day.slice(8)}</i>`).join('')}</div>
    ${H.today.map(c=>`<div class="ck"><span>${c.ok?'✅':'❌'}</span>${c.label}${c.n?` <small class="r">(${c.n})</small>`:''}</div>`).join('')}
    ${(H.incidents||[]).length?`<details style="margin-top:6px"><summary class="mut" style="font-size:12px">Today's incidents (${H.incidents.length})</summary>${H.incidents.map(i=>`<div style="font-size:12px"><span class="mut">${i.ts.slice(0,5)}</span> ${i.msg}</div>`).join('')}</details>`:''}</div>`;}

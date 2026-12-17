@@ -17,5 +17,5 @@ except Exception as e:
 for r in a.execute("SELECT ts,strat,msg FROM algo_events ORDER BY id DESC LIMIT 4"):
     print("LOG", r[0][11:16], r[1][:12], "|", r[2][:60])
 PY
-echo "--- last errors"; tail -400 /opt/engine/logs/terminal.log | grep -iE "traceback|error\b|Error:" | grep -v neo_api_client | tail -4 | cut -c1-160
+echo "QUOTES: $(grep -c "client rebuilt" /opt/engine/logs/terminal.log) reconnects in log"; echo "--- last errors"; tail -400 /opt/engine/logs/terminal.log | grep -iE "traceback|error\b|Error:" | grep -v neo_api_client | tail -4 | cut -c1-160
 echo DIAG-DONE
