@@ -2,11 +2,15 @@
 # Update the Engine-1 terminal + desk code and restart it. Keeps password and paper trades.
 #   bash <(curl -sL https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/main/terminal/update.sh)
 set -e
-REPO=https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/main/terminal
+# 17 Dec 2026: fetch by exact commit, not "main" - GitHub's raw cache served a stale index.html for minutes
+SHA=$(curl -sf https://api.github.com/repos/subhasissb8-eng/Kotak-Recorder/commits/main | grep -m1 '"sha"' | cut -d'"' -f4)
+REF=${SHA:-main}
+REPO=https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/$REF/terminal
+echo "Updating to ${REF:0:7}"
 DIR=/opt/engine/terminal
 mkdir -p $DIR/static
 for f in app.py market.py paper.py desk.py engine.py tools.py mock_kotak.py static/index.html static/login.html static/desk.html static/apple-touch-icon.png static/icon-512.png; do
-  curl -sfL "$REPO/$f?$(date +%s)" -o "$DIR/$f"
+  curl -sfL "$REPO/$f" -o "$DIR/$f"
 done
 # one-time: 2 GB swap so the server doesn't freeze when memory runs out
 if ! swapon --show | grep -q /swapfile; then
@@ -14,7 +18,7 @@ if ! swapon --show | grep -q /swapfile; then
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
 # recorder too (same repo)
-curl -sfL "https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/main/recorder.py?$(date +%s)" -o /tmp/recorder.py && python3 -m py_compile /tmp/recorder.py && sudo cp /tmp/recorder.py /opt/engine/recorder.py && sudo systemctl restart recorder
+curl -sfL "https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/$REF/recorder.py" -o /tmp/recorder.py && python3 -m py_compile /tmp/recorder.py && sudo cp /tmp/recorder.py /opt/engine/recorder.py && sudo systemctl restart recorder
 touch /opt/engine/data/planned_restart   # code update: not an unplanned restart
 sudo systemctl restart terminal
 sleep 3
