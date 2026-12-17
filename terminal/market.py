@@ -14,7 +14,7 @@ from datetime import datetime, time as dtime
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
-CHAIN_EVERY = 2.0
+CHAIN_EVERY = 3.0        # 17 Dec 2026: was 2.0 - Kotak 429 rate limits
 QUOTE_EVERY = 1.0
 STRIKES = 40
 RECORDER_DB = os.environ.get("RECORDER_DB", "/opt/engine/data/market.db")
@@ -95,8 +95,12 @@ class Market:
     # ---------------------------------------------------------------- polling
     def _loop(self):
         last_chain = last_quote = 0
+        self.cool_until = 0
         while not self._stop:
             t = time.time()
+            if t < self.cool_until:              # backing off after a Kotak 429
+                time.sleep(0.2)
+                continue
             if now_ist().date() != self.day:          # new day: clear intraday series
                 with self.lock:
                     self.day = now_ist().date()
@@ -112,6 +116,8 @@ class Market:
                         self.on_tick()
             except Exception as e:  # never let the loop die
                 self.chain_err = f"loop: {e!r}"[:200]
+                if "429" in repr(e) or "rate limit" in repr(e).lower():
+                    self.cool_until = time.time() + 2
             time.sleep(0.2)
 
     def _load_expiries(self, und):
@@ -209,7 +215,11 @@ class Market:
         toks += [{"instrument_token": n.split("|")[1], "exchange_segment": n.split("|")[0]} for n in held]
         out = []
         for i in range(0, len(toks), 50):
-            r = self.c.quotes(instrument_tokens=toks[i:i + 50], quote_type="all")
+            try:
+                r = self.c.quotes(instrument_tokens=toks[i:i + 50], quote_type="all")
+            except Exception as e:
+                self.chain_err = f"quotes: {e!r}"[:200]
+                continue
             out += r if isinstance(r, list) else (r.get("data") or [] if isinstance(r, dict) else [])
         ts = time.time()
         keys = [f"{t['exchange_segment']}|{t['instrument_token']}" for t in toks]

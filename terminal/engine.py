@@ -163,6 +163,7 @@ class Ctx:
         self._fut = {}
         self._futk = {}
         self._vix = (0, None)
+        self._direct = {}
 
     # -- expiries
     def expiries(self, und):
@@ -268,6 +269,27 @@ class Ctx:
         return v
 
     def ltp(self, neo):
+        return self.m.price(neo)
+
+    def ltp_fresh(self, neo, max_age=4):
+        """17 Dec 2026: for stop checks. If the polled quote is older than max_age s (Kotak 429s make the
+        1-s poll miss), fetch this one instrument directly - at most once every 2 s per instrument."""
+        ltp, ts = self.m.price(neo)
+        if time.time() - ts <= max_age:
+            return ltp, ts
+        last = self._direct.get(neo, 0)
+        if time.time() - last >= 2:
+            self._direct[neo] = time.time()
+            seg, tok = neo.split("|")
+            try:
+                r = self.m.c.quotes(instrument_tokens=[{"instrument_token": tok, "exchange_segment": seg}],
+                                    quote_type="ltp")
+                q = r[0] if isinstance(r, list) and r else {}
+                v = fnum(q.get("ltp"))
+                if v:
+                    self.m.ltp[neo] = (v, time.time())
+            except Exception:
+                pass
         return self.m.price(neo)
 
     def leg(self, und, expiry, strike, otype):
@@ -485,7 +507,7 @@ class Strategy:
         now = time.time()
         # 17 Dec 2026: only SOLD legs count - a far-OTM hedge that rarely ticks must not block stops/locks
         return [p["symbol"] for p in self.open_legs().values()
-                if p.get("qty", 0) < 0 and now - self.c.ltp(p["neo"])[1] > 15]
+                if p.get("qty", 0) < 0 and now - self.c.ltp_fresh(p["neo"])[1] > 30]
 
     def step(self):
         raise NotImplementedError
@@ -506,8 +528,11 @@ def leg_cycle(s, key, max_re=2, cutoff=None):
     L = s.st.get(key)
     if not L:
         return
-    ltp, ts = s.c.ltp(L["neo"])
-    if not ltp or time.time() - ts > 15:
+    ltp, ts = s.c.ltp_fresh(L["neo"])
+    if not ltp or time.time() - ts > 30:
+        if time.time() - getattr(s, "_noq", 0) > 60:      # never skip a stop check silently
+            s._noq = time.time()
+            s.log(f"WARN no fresh quote for {key} - SL check waiting")
         return
     if L["open"]:
         if ltp >= L["entry"] * 1.2:

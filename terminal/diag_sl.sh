@@ -1,17 +1,13 @@
 #!/bin/bash
-# Read-only: is the new engine code installed, and what does Sensex v3 hold?
+# Read-only: confirm the 17 Dec SL fix is installed and show the last engine events.
 cd /opt/engine/terminal
-echo "installed engine.py: $(grep -c _track_range engine.py) range-code, $(grep -c 'only SOLD legs' engine.py) stale-fix | index.html range: $(grep -c mrng static/index.html)"
-echo "github  engine.py:   $(curl -s "https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/main/terminal/engine.py?$(date +%s)" | grep -c _track_range) range-code"
+echo "CHECK sl-fix:$(grep -c ltp_fresh engine.py) stale-fix:$(grep -c 'only SOLD legs' engine.py) range:$(grep -c mrng static/index.html) backoff:$(grep -c cool_until market.py)"
 echo "terminal started: $(systemctl show terminal -p ActiveEnterTimestamp --value)"
+sleep 20
 sudo /opt/engine/venv/bin/python - <<'PY'
-import sqlite3, json, datetime
-day = (datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+import sqlite3
 a = sqlite3.connect("file:/opt/engine/data/algo.db?mode=ro", uri=True)
-for s in ("Sensex Straddle v3", "Sensex Vwap"):
-    r = a.execute("SELECT state FROM algo_state WHERE strat=? AND day=?", (s, day)).fetchone()
-    st = json.loads(r[0]) if r else {}
-    print("V3" if "v3" in s else "VWAP", {k: st.get(k) for k in ("CE", "PE", "lots", "peak", "done")}, "| keys:", sorted(st)[:12])
+for r in a.execute("SELECT ts,strat,msg FROM algo_events ORDER BY id DESC LIMIT 8"):
+    print("LOG", r[0][11:16], r[1][:14], "|", r[2][:90])
 PY
-echo "--- errors"; tail -300 /opt/engine/logs/terminal.log | grep -i -E "error|traceback" | tail -5
 echo DIAG-DONE
