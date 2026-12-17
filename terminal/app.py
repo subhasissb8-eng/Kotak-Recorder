@@ -42,12 +42,30 @@ SECRET = (ENV.get("TERMINAL_SECRET") or PASSWORD or "x").encode()
 TOKEN = hmac.new(SECRET, b"terminal-ok", hashlib.sha256).hexdigest()
 
 
+class TimeoutClient:
+    """17 Dec 2026: a Kotak call that never returns (HTTP/2 ConnectionTerminated) froze the whole strategy
+    loop, so no SL/exit ran. Every API call now gives up after 8 s and raises instead."""
+
+    def __init__(self, client, secs=8):
+        import concurrent.futures as cf
+        self._c, self._secs, self._pool = client, secs, cf.ThreadPoolExecutor(max_workers=12)
+
+    def __getattr__(self, name):
+        attr = getattr(self._c, name)
+        if not callable(attr):
+            return attr
+
+        def call(*a, **k):
+            return self._pool.submit(attr, *a, **k).result(timeout=self._secs)
+        return call
+
+
 def make_client():
     if os.environ.get("TERMINAL_MOCK"):
         from mock_kotak import MockKotak
-        return MockKotak()
+        return TimeoutClient(MockKotak())
     from neo_api_client import NeoAPI
-    return NeoAPI(consumer_key=ENV["KOTAK_CONSUMER_KEY"], environment="prod")
+    return TimeoutClient(NeoAPI(consumer_key=ENV["KOTAK_CONSUMER_KEY"], environment="prod"))
 
 
 os.makedirs(DATA_DIR, exist_ok=True)

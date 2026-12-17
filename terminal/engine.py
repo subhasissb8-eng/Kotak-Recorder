@@ -13,6 +13,7 @@ manual Terminal book. Signals use the recorder's 1-minute chain snapshots
 """
 import json
 import math
+import os
 import sqlite3
 import threading
 import time
@@ -65,6 +66,7 @@ class Book:
     """Per-strategy paper fills; positions rebuilt from fills (average cost)."""
 
     def __init__(self, path):
+        self.path = path
         self.lock = threading.RLock()
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript(
@@ -968,6 +970,21 @@ class Engine:
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
 
+    def _beat(self):
+        """Heartbeat for diag: proves the strategy loop is alive and shows each strategy's state."""
+        if time.time() - getattr(self, "_beat_t", 0) < 5:
+            return
+        self._beat_t = time.time()
+        out = {"at": now_ist().strftime("%H:%M:%S"), "strats": {}}
+        for s in self.strats:
+            try:
+                out["strats"][s.name] = {"on": s.enabled, "done": s.st.get("done"), "err": s.err[:80],
+                                         "open": {p["symbol"]: p["qty"] for p in s.open_legs().values()}}
+            except Exception as e:
+                out["strats"][s.name] = {"err": repr(e)[:80]}
+        with open(os.path.join(os.path.dirname(self.book.path), "engine_beat.json"), "w") as f:
+            json.dump(out, f)
+
     # ---- intraday MTM range (day low / high) per strategy, kept in algo_state so restarts keep it
     def _range_get(self, day):
         if getattr(self, "_rng_day", "") != day:
@@ -1056,6 +1073,10 @@ class Engine:
                 pass
             try:
                 self._track_range()
+            except Exception:
+                pass
+            try:
+                self._beat()
             except Exception:
                 pass
             for s in self.strats:
