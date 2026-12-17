@@ -461,9 +461,11 @@ class Strategy:
 
     # -- orders
     def order(self, neo, side, lots, tag, mode=None):
-        meta = self.c.m.meta.get(neo)
+        meta = self.c.m.meta.get(neo) or self._pos_meta(neo)
         if not meta:
-            self.log(f"REJECT {tag}: unknown instrument")
+            if time.time() - getattr(self, "_rej_t", 0) > 60:
+                self._rej_t = time.time()
+                self.log(f"REJECT {tag}: unknown instrument {neo}")
             return None
         px = self.c.fill_price(neo, side, mode or (self.entry_mode if tag.startswith(("entry", "hedge", "re-entry", "anchor"))
                                                   else self.exit_mode))
@@ -484,6 +486,20 @@ class Strategy:
     def pnl(self):
         return sum(p["realised"] + p["unreal"] for p in self.positions().values())
 
+    def _pos_meta(self, neo):
+        """17 Dec 2026: instrument details are in memory only and vanish on a restart, so exits of held legs
+        were rejected as 'unknown instrument'. Rebuild them from today's trade record."""
+        p = self.positions().get(neo)
+        if not p:
+            return None
+        m = {"symbol": p["symbol"], "strike": p["strike"], "type": p["type"], "und": p["und"],
+             "expiry": p["expiry"], "lot": p["lot"], "mult": 1, "seg": neo.split("|")[0]}
+        try:
+            self.c.m.find(p["und"], p["expiry"], float(p["strike"]), p["type"])   # reload chain so quotes flow
+        except Exception:
+            pass
+        return self.c.m.meta.get(neo) or m
+
     def close_leg(self, neo, tag):
         p = self.positions().get(neo)
         if p and p["qty"]:
@@ -494,6 +510,9 @@ class Strategy:
         legs = self.open_legs()
         for neo in sorted(legs, key=lambda n: legs[n]["qty"] > 0):   # shorts first
             self.close_leg(neo, "exit")
+        if self.open_legs():                         # 17 Dec 2026: some exit failed - stay live, retry
+            self.st["status"] = "EXIT RETRYING: " + why
+            return
         self.st["done"] = True
         self.st["status"] = why
         self.log(f"EXIT ALL: {why}", push=True)
@@ -528,6 +547,10 @@ def leg_cycle(s, key, max_re=2, cutoff=None):
     L = s.st.get(key)
     if not L:
         return
+    held = s.positions().get(L["neo"], {}).get("qty", 0)
+    if not L["open"] and held < 0:                      # 17 Dec 2026: resync - marked closed but still short
+        L["open"] = True
+        s.log(f"RESYNC {key}: leg still open in the book, managing it again")
     ltp, ts = s.c.ltp_fresh(L["neo"])
     if not ltp or time.time() - ts > 30:
         if time.time() - getattr(s, "_noq", 0) > 60:      # never skip a stop check silently
@@ -536,7 +559,8 @@ def leg_cycle(s, key, max_re=2, cutoff=None):
         return
     if L["open"]:
         if ltp >= L["entry"] * 1.2:
-            s.close_leg(L["neo"], f"SL 20% {key}")
+            if not s.close_leg(L["neo"], f"SL 20% {key}") and s.positions().get(L["neo"], {}).get("qty"):
+                return                                  # exit failed: keep leg open, retry next second
             L["open"] = False
             if getattr(s, "BE_OTHER", False):              # 16 Dec 2026: other side now exits at its entry price
                 O = s.st.get("PE" if key == "CE" else "CE")
@@ -544,7 +568,9 @@ def leg_cycle(s, key, max_re=2, cutoff=None):
                     O["be"] = True
             s.save()
         elif L.get("be") and ltp >= L["entry"]:
-            s.close_leg(L["neo"], f"exit at cost {key} (other side stopped)")
+            if not s.close_leg(L["neo"], f"exit at cost {key} (other side stopped)") and \
+                    s.positions().get(L["neo"], {}).get("qty"):
+                return
             L["open"] = False
             s.save()
     elif L["re"] < max_re and (cutoff is None or hm(now_ist()) < cutoff):
@@ -1035,6 +1061,10 @@ class Engine:
             for s in self.strats:
                 try:
                     s.roll_day()
+                    if s.enabled and s.st.get("done") and s.open_legs():   # done but legs left open: flatten
+                        if time.time() - getattr(s, "_flat_t", 0) > 5:
+                            s._flat_t = time.time()
+                            s.exit_all((s.st.get("status") or "exit").replace("EXIT RETRYING: ", ""))
                     if s.enabled:
                         s.step()
                     s.err = ""
