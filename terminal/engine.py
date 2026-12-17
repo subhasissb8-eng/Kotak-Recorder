@@ -1131,7 +1131,7 @@ class Engine:
     PF_DEFAULT = [
         {"name": "NSE Morning", "strats": ["Sensex Straddle v3", "Sensex Vwap"], "on": True,
          "stop": 10000, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:15", "end": "15:30"},
-        {"name": "MCX Evening", "strats": ["CrudeoilM Vwap Straddle", "Golden Gold Mini"], "on": False,
+        {"name": "MCX Evening", "strats": ["CrudeoilM Vwap Straddle", "Golden Gold Mini"], "on": True,
          "stop": 10000, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:00", "end": "23:55"},
     ]
 
