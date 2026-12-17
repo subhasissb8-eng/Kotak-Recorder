@@ -19,6 +19,7 @@ from paper import Paper
 from desk import Desk, DESK
 from tools import Tools
 from engine import Engine
+from passkey import Passkeys
 
 ENV_PATH = os.environ.get("ENGINE_ENV", "/opt/engine/config/.env")
 DATA_DIR = os.environ.get("ENGINE_DATA", "/opt/engine/data")
@@ -111,6 +112,7 @@ paper = Paper(os.path.join(DATA_DIR, "terminal.db"), market, ENV.get("NTFY_TOPIC
 desk = Desk(market.c)
 tools = Tools(market)
 engine = Engine(market, desk, os.path.join(DATA_DIR, "algo.db"), ENV.get("NTFY_TOPIC", ""))
+pk = Passkeys(os.path.join(DATA_DIR, "passkeys.json"))
 market.held_fn = lambda: list(dict.fromkeys(paper.held() + engine.held()))
 market.on_tick = paper.check_risk
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -130,7 +132,15 @@ _fails = {}
 @app.middleware("http")
 async def auth(request: Request, call_next):
     p = request.url.path
-    if p in ("/login", "/manifest.json", "/icon.svg", "/api/version", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png", "/icon-512.png", "/favicon.ico") or request.cookies.get("tt") == TOKEN:
+    public = p in ("/login", "/manifest.json", "/icon.svg", "/api/version", "/apple-touch-icon.png",
+                   "/apple-touch-icon-precomposed.png", "/icon-512.png", "/favicon.ico") or p.startswith("/passkey/")
+    authed = request.cookies.get("tt") == TOKEN
+    # Face ID lock: after lock_min minutes away the session cookie alone is not enough
+    if authed and not public and not pk.touch(request.cookies.get("sid")):
+        if p.startswith("/api/"):
+            return JSONResponse({"error": "login", "locked": True}, status_code=401)
+        return RedirectResponse("/login?locked=1")
+    if public or authed:
         resp = await call_next(request)
         if p.startswith("/api/") or p in ("/", "/desk"):
             resp.headers["Cache-Control"] = "no-store"
@@ -154,12 +164,94 @@ async def login(request: Request):
     body = await request.json()
     if PASSWORD and hmac.compare_digest(str(body.get("password", "")), PASSWORD):
         _fails.pop(ip, None)
-        r = JSONResponse({"ok": True})
-        r.set_cookie("tt", TOKEN, max_age=30 * 86400, httponly=True, samesite="strict",
-                     secure=not os.environ.get("TERMINAL_MOCK"))
-        return r
+        return _signed_in()
     _fails[ip] = (n + 1, time.time())
     return JSONResponse({"ok": False, "error": "wrong password"}, status_code=403)
+
+
+def _cookie(r, k, v):
+    r.set_cookie(k, v, max_age=30 * 86400, httponly=True, samesite="strict", secure=not os.environ.get("TERMINAL_MOCK"))
+
+
+def _signed_in(extra=None):
+    r = JSONResponse(dict({"ok": True}, **(extra or {})))
+    _cookie(r, "tt", TOKEN)
+    _cookie(r, "sid", pk.new_sid())
+    return r
+
+
+def _rp(request):
+    full = request.headers.get("host") or request.url.hostname or ""
+    return full.split(":")[0], ("http://" if os.environ.get("TERMINAL_MOCK") else "https://") + full
+
+
+# ------------------------------------------------------------------- Face ID (passkeys)
+@app.get("/passkey/status")
+def passkey_public():
+    s = pk.status()
+    return {"has": s["has"], "on": s["on"]}
+
+
+@app.post("/passkey/auth/options")
+def passkey_auth_options(request: Request):
+    if not pk.d["keys"]:
+        return JSONResponse({"ok": False, "error": "Face ID not set up"}, status_code=400)
+    tok, opts = pk.auth_options(_rp(request)[0])
+    return {"ok": True, "tok": tok, "options": opts}
+
+
+@app.post("/passkey/auth/verify")
+async def passkey_auth_verify(request: Request):
+    ip = request.client.host if request.client else "?"
+    n, t = _fails.get(ip, (0, 0))
+    if n >= 5 and time.time() - t < 600:
+        return JSONResponse({"ok": False, "error": "too many tries, wait 10 min"}, status_code=429)
+    b = await request.json()
+    rp, origin = _rp(request)
+    try:
+        pk.auth_verify(b.get("tok"), b.get("cred") or {}, rp, origin)
+    except Exception as e:
+        _fails[ip] = (n + 1, time.time())
+        return JSONResponse({"ok": False, "error": str(e)[:120] or "Face ID failed"}, status_code=403)
+    _fails.pop(ip, None)
+    return _signed_in()
+
+
+@app.get("/api/passkey")
+def passkey_status():
+    return pk.status()
+
+
+@app.post("/api/passkey/register/options")
+def passkey_reg_options(request: Request):
+    sid = request.cookies.get("sid") or "reg-" + (request.client.host if request.client else "?")
+    return {"ok": True, "options": pk.reg_options(sid, _rp(request)[0])}
+
+
+@app.post("/api/passkey/register/verify")
+async def passkey_reg_verify(request: Request):
+    b = await request.json()
+    sid = request.cookies.get("sid") or "reg-" + (request.client.host if request.client else "?")
+    rp, origin = _rp(request)
+    try:
+        pk.reg_verify(sid, b.get("cred") or {}, rp, origin, b.get("name") or "iPhone")
+    except Exception as e:
+        return JSONResponse({"ok": False, "msg": "Face ID setup failed: " + (str(e)[:120] or "unknown")}, status_code=400)
+    return _signed_in({"msg": "Face ID is on"})        # fresh unlocked session, so setup doesn't lock you out
+
+
+@app.post("/api/passkey/settings")
+async def passkey_settings(request: Request):
+    b = await request.json()
+    pk.settings(on=b.get("on"), lock_min=b.get("lock_min"))
+    s = pk.status()
+    return {"ok": True, "msg": f"Face ID lock {'ON' if s['on'] else 'OFF'} · locks after {s['lock_min']} min away"}
+
+
+@app.post("/api/passkey/remove")
+def passkey_remove():
+    pk.remove_all()
+    return {"ok": True, "msg": "Face ID removed - password only now"}
 
 
 @app.get("/")
@@ -273,6 +365,7 @@ async def save_settings(request: Request):
 def logout():
     r = JSONResponse({"ok": True})
     r.delete_cookie("tt")
+    r.delete_cookie("sid")
     return r
 
 
@@ -407,7 +500,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "portfolio-3"
+VERSION = "faceid-1"
 
 
 @app.get("/api/version")

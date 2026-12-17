@@ -22,10 +22,31 @@ button:active{transform:scale(.98)}
 </style></head><body>
 <div class="logo"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#3164F4"/><path d="M7 21l6-7 4 4 8-9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25" cy="9" r="2.2" fill="#F5B014"/></svg>
 <h1>Engine-1</h1><p class="tag">Your own trading terminal</p></div>
+<div id="fid" style="display:none;width:min(88vw,340px);text-align:center">
+ <button id="fb" type="button" style="display:flex;align-items:center;justify-content:center;gap:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9v1M15 9v1M12 9v4h-1M9 16c1.6 1.2 4.4 1.2 6 0"/></svg>Unlock with Face ID</button>
+ <div id="fe" style="color:#FF7A7F;font-size:14px;min-height:18px;margin-top:10px"></div>
+ <a href="#" id="usepw" style="color:#9FB0D0;font-size:14px">Use password instead</a></div>
 <form id="f"><input id="p" type="password" placeholder="Password" autocomplete="current-password" autofocus>
 <button>Sign in</button><div id="e"></div></form>
 <div class="foot">Paper mode · Kotak Neo</div>
 <script>
+const b2u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const u2b=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer};
+async function faceId(){const fe=document.getElementById('fe');fe.textContent='';
+ try{const r=await fetch('/passkey/auth/options',{method:'POST'});const j=await r.json();if(!j.ok)throw new Error(j.error);
+  const o=j.options;o.challenge=u2b(o.challenge);(o.allowCredentials||[]).forEach(c=>c.id=u2b(c.id));
+  const c=await navigator.credentials.get({publicKey:o});
+  const cred={id:c.id,rawId:b2u(c.rawId),type:c.type,clientExtensionResults:{},response:{clientDataJSON:b2u(c.response.clientDataJSON),
+   authenticatorData:b2u(c.response.authenticatorData),signature:b2u(c.response.signature),userHandle:c.response.userHandle?b2u(c.response.userHandle):null}};
+  const v=await fetch('/passkey/auth/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tok:j.tok,cred})});
+  const vj=await v.json();if(vj.ok)location.href='/';else fe.textContent=vj.error||'Face ID failed';
+ }catch(e){fe.textContent=e.name==='NotAllowedError'?'Face ID cancelled. Tap to try again.':(e.message||'Face ID failed')}}
+fetch('/passkey/status').then(r=>r.json()).then(s=>{if(s.has&&s.on&&window.PublicKeyCredential){
+ document.getElementById('fid').style.display='block';f.style.display='none';
+ if(location.search.includes('locked'))document.querySelector('.tag').textContent='Locked · unlock to continue';
+ faceId();}}).catch(()=>{});
+document.getElementById('fb').onclick=faceId;
+document.getElementById('usepw').onclick=e=>{e.preventDefault();f.style.display='block';document.getElementById('fid').style.display='none';p.focus()};
 f.onsubmit=async e=>{e.preventDefault();
  const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:p.value})});
  const j=await r.json(); if(j.ok) location.href='/'; else document.getElementById('e').textContent=j.error||'Wrong password. Try again.';};

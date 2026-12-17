@@ -236,6 +236,11 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
    <div class="setrow"><span>P&amp;L card</span><input type="checkbox" class="tgl" data-h="pnl"></div>
    <div class="setrow"><span>Open interest chart</span><input type="checkbox" class="tgl" data-h="oi"></div>
   </div>
+  <div class="card"><b style="font-size:15px">Security</b>
+   <div class="setrow"><span>Face ID lock<small id="fidSub">Unlock Engine-1 with Face ID</small></span><span id="fidAct"></span></div>
+   <div class="setrow" id="fidMinRow" style="display:none"><span>Lock after away<small>Minutes the app can be in the background before Face ID is asked again</small></span>
+    <select id="fidMin" onchange="fidSet({lock_min:+this.value})"><option value="1">1 min</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select></div>
+  </div>
   <div class="card"><b style="font-size:15px">More</b>
    <div class="setrow"><span>Reset appearance<small>Back to navy and blue</small></span><button class="btn sm" onclick="stReset()">Reset</button></div>
    <div class="setrow"><span>Sign out<small>You'll need your password again</small></span><button class="btn sm" style="color:var(--r)" onclick="signOut()">Sign out</button></div>
@@ -963,6 +968,7 @@ function stSave(){clearTimeout(stTimer);stTimer=setTimeout(async()=>{try{const{s
  const r=await fetch('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw 0}catch(e){toast('Settings not saved: Engine-1 did not answer')}},400)}
 function stSet(k,v){if(!ST)return;ST[k]=v;applySettings(ST);stSave()}
 function renderMe(){
+ if(!window._fidL||Date.now()-window._fidL>5000){window._fidL=Date.now();fidLoad()}
  if(!ST)return;const sv=ST.server||{};
  if(document.activeElement!==$('meName'))$('meName').value=ST.name||'';
  $('meKv').innerHTML=`<span>Broker</span><b>${sv.broker||'Kotak Neo'}</b><span>Mode</span><b><span class="badge" style="background:var(--ambbg);color:var(--amb)">${sv.mode||'Paper'}</span></b>
@@ -970,13 +976,31 @@ function renderMe(){
  [['stTheme','theme'],['stHead','header'],['stText','text'],['stPnl','pnl'],['stRows','rows']].forEach(([id,k])=>$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===ST[k])));
  $('stAcc').innerHTML=ACCENTS.map(([c,n])=>`<button style="background:${c}" class="${c.toLowerCase()===ST.accent.toLowerCase()?'on':''}" aria-label="${n}" onclick="stSet('accent','${c}')"></button>`).join('');
  $('stStart').value=ST.start;
- document.querySelectorAll('#t-me .tgl').forEach(x=>x.checked=!!ST.home[x.dataset.h]);
+ document.querySelectorAll('#t-me .tgl[data-h]').forEach(x=>x.checked=!!ST.home[x.dataset.h]);
 }
 [['stTheme','theme'],['stHead','header'],['stText','text'],['stPnl','pnl'],['stRows','rows']].forEach(([id,k])=>$(id).querySelectorAll('button').forEach(b=>b.onclick=()=>stSet(k,b.dataset.v)));
 $('stStart').onchange=e=>stSet('start',e.target.value);
-document.querySelectorAll('#t-me .tgl').forEach(x=>x.onchange=()=>{ST.home={...ST.home,[x.dataset.h]:x.checked};applySettings(ST);stSave()});
+document.querySelectorAll('#t-me .tgl[data-h]').forEach(x=>x.onchange=()=>{ST.home={...ST.home,[x.dataset.h]:x.checked};applySettings(ST);stSave()});
 $('meName').onchange=e=>stSet('name',e.target.value.trim()||'Trader');
 function stReset(){Object.assign(ST,{theme:'auto',accent:'#3164F4',header:'navy',text:'normal',pnl:'greenred',rows:'comfy'});applySettings(ST);stSave();toast('Appearance reset')}
+// ---------- Face ID (passkeys)
+const _b2u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const _u2b=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer};
+async function fidLoad(){try{const r=await fetch('/api/passkey');if(!r.ok)return;const s=await r.json();
+ if(!s.has){$('fidSub').textContent='Not set up · password only';$('fidAct').innerHTML='<button class="btn sm blue" onclick="fidSetup()">Set up</button>';$('fidMinRow').style.display='none';return}
+ $('fidSub').textContent=(s.on?'On':'Off')+' · '+s.devices.length+' device'+(s.devices.length>1?'s':'')+' · added '+s.devices[0].added;
+ $('fidAct').innerHTML=`<input type="checkbox" class="tgl" ${s.on?'checked':''} onchange="fidSet({on:this.checked})"> <button class="btn sm" style="color:var(--r);margin-left:6px" onclick="fidRemove()">Remove</button>`;
+ $('fidMinRow').style.display='';$('fidMin').value=String(s.lock_min)}catch(e){}}
+async function fidSetup(){if(!window.PublicKeyCredential){toast('✗ This browser has no passkey support',4000);return}
+ try{const r=await fetch('/api/passkey/register/options',{method:'POST'});const j=await r.json();const o=j.options;
+  o.challenge=_u2b(o.challenge);o.user.id=_u2b(o.user.id);(o.excludeCredentials||[]).forEach(c=>c.id=_u2b(c.id));
+  const c=await navigator.credentials.create({publicKey:o});
+  const cred={id:c.id,rawId:_b2u(c.rawId),type:c.type,clientExtensionResults:{},response:{clientDataJSON:_b2u(c.response.clientDataJSON),
+   attestationObject:_b2u(c.response.attestationObject),transports:c.response.getTransports?c.response.getTransports():[]}};
+  await post('/api/passkey/register/verify',{cred,name:/iPhone/.test(navigator.userAgent)?'iPhone':'Device'});fidLoad();
+ }catch(e){toast('✗ '+(e.name==='NotAllowedError'?'Face ID setup cancelled':(e.message||'setup failed')),4500)}}
+function fidSet(b){post('/api/passkey/settings',b).then(fidLoad)}
+function fidRemove(){ask('Remove Face ID','Engine-1 will ask for your password instead. You can set Face ID up again any time.',()=>post('/api/passkey/remove',{}).then(fidLoad))}
 async function signOut(){if(!confirm('Sign out of Engine-1 on this phone?'))return;try{await fetch('/logout',{method:'POST'})}catch(e){}location.href='/login'}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(ST&&ST.theme==='auto')applySettings(ST)});
 (async()=>{try{const r=await fetch('/api/settings');if(!r.ok)return;ST=await r.json();applySettings(ST);

@@ -9,12 +9,12 @@ ENV=/opt/engine/config/.env
 
 echo "1/5 Downloading terminal code..."
 mkdir -p $DIR/static
-for f in app.py market.py paper.py desk.py engine.py mock_kotak.py static/index.html static/login.html static/desk.html static/apple-touch-icon.png static/icon-512.png; do
+for f in app.py passkey.py market.py paper.py desk.py engine.py mock_kotak.py static/index.html static/login.html static/desk.html static/apple-touch-icon.png static/icon-512.png; do
   curl -sfL "$REPO/$f?$(date +%s)" -o "$DIR/$f"
 done
 
 echo "2/5 Installing Python packages..."
-/opt/engine/venv/bin/pip install -q "fastapi>=0.110" "uvicorn>=0.29"
+/opt/engine/venv/bin/pip install -q "fastapi>=0.110" "uvicorn>=0.29" "webauthn>=2.2,<4"
 
 echo "3/5 Setting password..."
 touch "$ENV"; chmod 600 "$ENV"
