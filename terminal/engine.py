@@ -511,6 +511,14 @@ def leg_cycle(s, key, max_re=2, cutoff=None):
         if ltp >= L["entry"] * 1.2:
             s.close_leg(L["neo"], f"SL 20% {key}")
             L["open"] = False
+            if getattr(s, "BE_OTHER", False):              # 16 Dec 2026: other side now exits at its entry price
+                O = s.st.get("PE" if key == "CE" else "CE")
+                if O:
+                    O["be"] = True
+            s.save()
+        elif L.get("be") and ltp >= L["entry"]:
+            s.close_leg(L["neo"], f"exit at cost {key} (other side stopped)")
+            L["open"] = False
             s.save()
     elif L["re"] < max_re and (cutoff is None or hm(now_ist()) < cutoff):
         if ltp <= L["first"]:
@@ -520,10 +528,18 @@ def leg_cycle(s, key, max_re=2, cutoff=None):
                 s.save()
 
 
+def sensex_lots(t, ex):
+    """16 Dec 2026: 3 lots Mon/Thu/Fri and on expiry day, 4 lots Tue/Wed."""
+    if ex and ex[0] == t.strftime("%Y-%m-%d"):
+        return 3
+    return 4 if t.weekday() in (1, 2) else 3
+
+
 # ============================================================== Sensex Straddle v3
 class SensexStraddleV3(Strategy):
     name, und, tt_id = "Sensex Straddle v3", "SENSEX", 999157974
-    LOTS = 4
+    LOTS = 4                                    # default; actual lots per day in st["lots"] (sensex_lots)
+    BE_OTHER = True
 
     def fresh(self):
         return {"done": False, "peak": 0.0, "status": "waiting for 09:50 VWAP signal", "hedged": False}
@@ -553,6 +569,7 @@ class SensexStraddleV3(Strategy):
             st["status"] = "waiting for Kotak expiries"
             return
         expiry_day = ex[0] == t.strftime("%Y-%m-%d")
+        lots = st["lots"] = sensex_lots(t, ex)
         spot = self.c.spot("SENSEX")
         if not spot:
             return
@@ -571,17 +588,17 @@ class SensexStraddleV3(Strategy):
             for k, ot in ((base + 4000, "CE"), (base - 4000, "PE")):
                 n = self.c.leg("SENSEX", exp, k, ot)
                 if n:
-                    self.order(n, "BUY", self.LOTS, f"hedge {ot}")
+                    self.order(n, "BUY", lots, f"hedge {ot}")
             st["hedged"] = True
         for k, ot in ((base + 500, "CE"), (base - 500, "PE")):
             n = self.c.leg("SENSEX", exp, k, ot)
             if not n:
                 self.log(f"{ot} {k} {exp} not found")
                 continue
-            px = self.order(n, "SELL", self.LOTS, f"entry {ot}")
+            px = self.order(n, "SELL", lots, f"entry {ot}")
             if px:
-                st[ot] = {"neo": n, "lots": self.LOTS, "first": px, "entry": px, "open": True, "re": 0}
-        st["status"] = f"in trade · signal {c:.1f} < VWAP {v:.1f} · sells {base + 500:g}/{base - 500:g} {exp}"
+                st[ot] = {"neo": n, "lots": lots, "first": px, "entry": px, "open": True, "re": 0}
+        st["status"] = f"in trade · {lots}L · signal {c:.1f} < VWAP {v:.1f} · sells {base + 500:g}/{base - 500:g} {exp}"
         self.save()
 
     def universal(self, t):
@@ -591,18 +608,20 @@ class SensexStraddleV3(Strategy):
         st = self.st
         if p > st["peak"]:
             st["peak"] = p
+        lots = st.get("lots", self.LOTS)
         if hm(t) >= 1512:
             self.exit_all("15:12 exit")
-        elif p <= -1250 * self.LOTS:
-            self.exit_all(f"stop ₹{1250 * self.LOTS:,} hit (P&L {p:.0f})")
-        elif st["peak"] >= 10000 and p <= st["peak"] * 0.8:
+        elif p <= -1250 * lots:
+            self.exit_all(f"stop ₹{1250 * lots:,} hit (P&L {p:.0f})")
+        elif st["peak"] >= 2500 * lots and p <= st["peak"] * 0.8:
             self.exit_all(f"profit lock: peak {st['peak']:.0f}, P&L {p:.0f}")
 
 
 # ===================================================================== Sensex Vwap
 class SensexVwap(Strategy):
     name, und, tt_id = "Sensex Vwap", "SENSEX", 999402626
-    LOTS = 3
+    LOTS = 3                                    # default; actual lots per day in st["lots"] (sensex_lots)
+    BE_OTHER = True
 
     def fresh(self):
         return {"done": False, "peak": 0.0, "status": "waiting for 09:50 VWAP signal"}
@@ -613,15 +632,18 @@ class SensexVwap(Strategy):
         if st["done"]:
             return
         if "CE" in st or "PE" in st:
-            leg_cycle(self, "CE", cutoff=1500)
-            leg_cycle(self, "PE", cutoff=1500)
+            leg_cycle(self, "CE", cutoff=1330)          # 16 Dec 2026: no re-entry after 13:30
+            leg_cycle(self, "PE", cutoff=1330)
             if not self.stale():
                 p = self.pnl()
                 st["peak"] = max(st["peak"], p)
+                lots = st.get("lots", self.LOTS)
                 if hm(t) >= 1512:
                     self.exit_all("15:12 exit")
-                elif p <= -5250:
-                    self.exit_all(f"stop ₹5,250 hit (P&L {p:.0f})")
+                elif p <= -1250 * lots:
+                    self.exit_all(f"stop ₹{1250 * lots:,} hit (P&L {p:.0f})")
+                elif st["peak"] >= 2500 * lots and p <= st["peak"] * 0.8:
+                    self.exit_all(f"profit lock: peak {st['peak']:.0f}, P&L {p:.0f}")
             return
         if not (950 <= hm(t) < 1500):
             if hm(t) >= 1500:
@@ -644,18 +666,19 @@ class SensexVwap(Strategy):
             st["status"] = f"ATM±5 strangle {c:.1f} ≥ VWAP {v:.1f}, waiting"
             return
         exp = ex[1] if ex[0] == t.strftime("%Y-%m-%d") else ex[0]
+        lots = st["lots"] = sensex_lots(t, ex)
         for k, ot in ((atm + 3000, "CE"), (atm - 3000, "PE")):
             n = self.c.leg("SENSEX", exp, k, ot)
             if n:
-                self.order(n, "BUY", self.LOTS, f"hedge {ot}")
+                self.order(n, "BUY", lots, f"hedge {ot}")
         for k, ot in ((atm + 500, "CE"), (atm - 500, "PE")):
             n = self.c.leg("SENSEX", exp, k, ot)
             if not n:
                 continue
-            px = self.order(n, "SELL", self.LOTS, f"entry {ot}")
+            px = self.order(n, "SELL", lots, f"entry {ot}")
             if px:
-                st[ot] = {"neo": n, "lots": self.LOTS, "first": px, "entry": px, "open": True, "re": 0}
-        st["status"] = f"in trade · VIX {vix if vix is not None else '?'} · {atm + 500:g}/{atm - 500:g} {exp}"
+                st[ot] = {"neo": n, "lots": lots, "first": px, "entry": px, "open": True, "re": 0}
+        st["status"] = f"in trade · {lots}L · VIX {vix if vix is not None else '?'} · {atm + 500:g}/{atm - 500:g} {exp}"
         self.save()
 
 
