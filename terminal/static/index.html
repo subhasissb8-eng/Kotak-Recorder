@@ -60,7 +60,7 @@ nav button{flex:1;font:inherit;font-size:11.5px;font-weight:600;border:0;backgro
 nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22px;height:22px}
 .tab{display:none}.tab.on{display:block}
 #chart{height:360px}
-.ac h3{margin:0;font-size:16px}.ac .st{font-size:12.5px;color:var(--mut);margin:4px 0 8px}.ac table{font-size:12.5px}.dbar{display:flex;align-items:flex-end;gap:3px;height:54px;margin-top:8px}.dbar i{flex:1;min-width:4px;border-radius:2px}
+.ac h3{margin:0;font-size:16px}.ac .st{font-size:12.5px;color:var(--mut);margin:4px 0 8px}.ac table{font-size:12.5px}.mrng{margin-top:10px;padding-top:8px;border-top:1px solid #0001}.mrng .mh{font-weight:600;font-size:13px;margin-bottom:4px}.mrng b{font-size:15px}.mbar{position:relative;height:6px;border-radius:3px;background:#0001;margin:10px 0 4px}.mbar .seg{position:absolute;top:0;height:6px;border-radius:3px}.mbar .zero{position:absolute;top:-4px;width:2px;height:14px;background:var(--mut)}.mbar .now{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#556;border:2px solid #fff}.dbar{display:flex;align-items:flex-end;gap:3px;height:54px;margin-top:8px}.dbar i{flex:1;min-width:4px;border-radius:2px}
 .field{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
 .field:first-child{border-top:0}.field label{font-weight:600}.field small{display:block;color:var(--mut);font-weight:400;font-size:12px}
 .field input[type=number]{width:96px;font:inherit;padding:7px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);text-align:right}
@@ -594,7 +594,11 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
    <div class="st">${s.und} · Tradetron ${s.tt_id} · ${s.err?'<span class="r">'+s.err+'</span>':(s.status||'')}</div>
    <div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>P&L today</small><b class="${cls(s.pnl)}">${inr(s.pnl)}</b></div><div><small>Peak</small><b>${inr(s.peak)}</b></div><div><small>Open legs</small><b>${legs.length}</b></div></div>
    ${legs.length?`<table class="num" style="margin-top:8px"><tr><th style="text-align:left">Leg</th><th>Qty</th><th>Avg</th><th>LTP</th><th>P&L</th></tr>${legs.map(p=>`<tr><td style="text-align:left">${kfmt(p.strike)} ${p.type}</td><td class="${p.qty<0?'r':'g'}">${p.qty}</td><td>${f2(p.avg)}</td><td>${f2(p.ltp)}</td><td class="${cls(p.unreal)}">${inr(p.unreal)}</td></tr>`).join('')}</table>`:''}
-   ${d.length?`<div class="dbar" title="daily P&L">${d.map(x=>`<i style="height:${Math.max(3,Math.abs(x[1])/mx*54)}px;background:${x[1]>=0?'var(--g)':'var(--r)'}" title="${x[0]} ${inr(x[1])}"></i>`).join('')}</div><div class="mut" style="font-size:11px">Daily P&L, last ${d.length} day(s)</div>`:''}
+   ${s.range?(()=>{const r=s.range,w=Math.max(1,r.hi-r.lo),pos=v=>Math.min(100,Math.max(0,(v-r.lo)/w*100)),z=pos(0),c=pos(s.pnl);
+    return `<div class="mrng"><div class="mh">Day's MTM range</div><div class="row" style="justify-content:space-between"><small class="mut">Low · ${r.lo_t}</small><small class="mut">High · ${r.hi_t}</small></div>
+    <div class="row num" style="justify-content:space-between"><b class="${cls(r.lo)}">${inr(r.lo)}</b><b class="${cls(r.hi)}">${inr(r.hi)}</b></div>
+    <div class="mbar"><span class="seg" style="left:${Math.min(z,c)}%;width:${Math.abs(c-z)}%;background:${s.pnl>=0?'var(--g)':'var(--r)'}"></span>${r.lo<0&&r.hi>0?`<span class="zero" style="left:${z}%"></span>`:''}<span class="now" style="left:${c}%"></span></div>
+    <div class="mut" style="font-size:11px;margin-top:4px">● now ${inr(s.pnl)}${r.lo<0&&r.hi>0?' · | = ₹0':''}</div></div>`})():''}
    ${legs.length?`<button class="btn sm red" style="margin-top:8px" onclick='algoExit(${JSON.stringify(s.name)})'>Exit this strategy</button>`:''}</div>`}).join('');
  $('algolog').innerHTML=A.events.map(e=>`<div><span class="mut">${e.ts.slice(5,16)}</span> <b>${e.strat}</b> ${e.msg}</div>`).join('')||'<div class="mut">No events yet</div>';
 }

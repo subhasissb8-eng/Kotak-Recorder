@@ -915,6 +915,53 @@ class Engine:
     def start(self):
         threading.Thread(target=self._loop, daemon=True).start()
 
+    # ---- intraday MTM range (day low / high) per strategy, kept in algo_state so restarts keep it
+    def _range_get(self, day):
+        if getattr(self, "_rng_day", "") != day:
+            self._rng_day, self._rng = day, {}
+            try:
+                with self.book.lock:
+                    r = self.book.db.execute("SELECT state FROM algo_state WHERE strat='_mtm_range' AND day=?",
+                                             (day,)).fetchone()
+                self._rng = json.loads(r[0]) if r else {}
+            except Exception:
+                self._rng = {}
+        return self._rng
+
+    def _track_range(self):
+        n = time.time()
+        if n - getattr(self, "_rng_at", 0) < 2:
+            return
+        self._rng_at = n
+        day = now_ist().strftime("%Y-%m-%d")
+        rng, changed = self._range_get(day), False
+        for s in self.strats:
+            try:
+                pos = self.book.positions(s.name, self.ctx.ltp, day)
+            except Exception:
+                continue
+            if not pos:  # no trade yet today -> no range
+                continue
+            p = round(sum(x["realised"] + x["unreal"] for x in pos.values()), 2)
+            r = rng.get(s.name)
+            if not r:
+                pk = max(p, float(s.st.get("peak", 0) or 0))  # keep today's peak if tracking starts mid-day
+                rng[s.name] = r = {"lo": p, "hi": pk, "lo_t": now_ist().strftime("%H:%M"), "hi_t": now_ist().strftime("%H:%M")}
+                changed = True
+            if p < r["lo"]:
+                r["lo"], r["lo_t"], changed = p, now_ist().strftime("%H:%M"), True
+            if p > r["hi"]:
+                r["hi"], r["hi_t"], changed = p, now_ist().strftime("%H:%M"), True
+        if changed and n - getattr(self, "_rng_saved", 0) > 10:
+            self._rng_saved = n
+            try:
+                with self.book.lock:
+                    self.book.db.execute("INSERT OR REPLACE INTO algo_state VALUES ('_mtm_range',?,?)",
+                                         (day, json.dumps(rng)))
+                    self.book.db.commit()
+            except Exception:
+                pass
+
     def daily_report(self, day=None):
         """Compact per-strategy summary for the evening Tradetron comparison."""
         day = day or now_ist().strftime("%Y-%m-%d")
@@ -954,6 +1001,10 @@ class Engine:
                 self._maybe_report()
             except Exception:
                 pass
+            try:
+                self._track_range()
+            except Exception:
+                pass
             for s in self.strats:
                 try:
                     s.roll_day()
@@ -973,6 +1024,9 @@ class Engine:
             try:
                 d = s.info()
                 d["daily"] = self.book.daily(s.name, self.ctx.ltp)
+                r = self._range_get(now_ist().strftime("%Y-%m-%d")).get(s.name)
+                if r:  # include the live value so the bar never lags the card
+                    d["range"] = dict(r, lo=min(r["lo"], d["pnl"]), hi=max(r["hi"], d["pnl"]))
                 out.append(d)
             except Exception as e:
                 out.append({"name": s.name, "err": repr(e)})
