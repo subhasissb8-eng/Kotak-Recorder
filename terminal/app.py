@@ -500,7 +500,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "faceid-1"
+VERSION = "faceid-2"
 
 
 @app.get("/api/version")

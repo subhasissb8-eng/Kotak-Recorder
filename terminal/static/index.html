@@ -345,7 +345,7 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
   <div id="golive"></div>
   <div id="algopf"></div>
   <div id="algocards"></div>
-  <div class="card"><b>Engine log</b><div id="algolog" class="log num" style="margin-top:6px"></div></div>
+  <div class="card gl"><details><summary class="glsum"><h3>Engine log</h3><span class="mut" id="algologn" style="font-size:12.5px;margin-left:auto"></span></summary><div id="algolog" class="log num" style="margin-top:6px"></div></details></div>
  </section>
 
  <!-- LOG -->
@@ -627,6 +627,7 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
     <div class="mbar"><span class="seg" style="left:${Math.min(z,c)}%;width:${Math.abs(c-z)}%;background:${s.pnl>=0?'var(--g)':'var(--r)'}"></span>${r.lo<0&&r.hi>0?`<span class="zero" style="left:${z}%"></span>`:''}<span class="now" style="left:${c}%"></span></div>
     <div class="mut" style="font-size:11px;margin-top:4px">● now ${inr(s.pnl)}${r.lo<0&&r.hi>0?' · | = ₹0':''}</div></div>`})():''}
    ${legs.length?`<button class="btn sm red" style="margin-top:8px" onclick='algoExit(${JSON.stringify(s.name)})'>Exit this strategy</button>`:''}</div>`}).join('');
+ $('algologn').textContent=A.events.length?'latest '+A.events[0].ts.slice(11,16):'';
  $('algolog').innerHTML=A.events.map(e=>`<div><span class="mut">${e.ts.slice(5,16)}</span> <b>${e.strat}</b> ${e.msg}</div>`).join('')||'<div class="mut">No events yet</div>';
 }
 function savePf(i,name,extra){let b={name};
