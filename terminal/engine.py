@@ -483,7 +483,9 @@ class Strategy:
 
     def stale(self):
         now = time.time()
-        return [p["symbol"] for p in self.open_legs().values() if now - self.c.ltp(p["neo"])[1] > 15]
+        # 17 Dec 2026: only SOLD legs count - a far-OTM hedge that rarely ticks must not block stops/locks
+        return [p["symbol"] for p in self.open_legs().values()
+                if p.get("qty", 0) < 0 and now - self.c.ltp(p["neo"])[1] > 15]
 
     def step(self):
         raise NotImplementedError
