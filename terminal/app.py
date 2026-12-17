@@ -407,7 +407,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "compare-1"
+VERSION = "portfolio-1"
 
 
 @app.get("/api/version")
@@ -460,6 +460,15 @@ async def algo_toggle(request: Request):
     b = await request.json()
     engine.set_enabled(b.get("name", ""), bool(b.get("on")))
     return result(True, f"{b.get('name')} turned {'ON' if b.get('on') else 'OFF'}")
+
+
+@app.post("/api/algo/portfolio")
+async def algo_portfolio(request: Request):
+    try:
+        p = engine.set_portfolio(await request.json())
+        return result(True, f"{p['name']} saved")
+    except Exception as e:
+        return result(False, str(e))
 
 
 @app.post("/api/algo/exit")

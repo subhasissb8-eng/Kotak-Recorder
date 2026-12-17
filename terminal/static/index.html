@@ -60,7 +60,7 @@ nav button{flex:1;font:inherit;font-size:11.5px;font-weight:600;border:0;backgro
 nav button.on{color:var(--acc)}nav svg{display:block;margin:0 auto 2px;width:22px;height:22px}
 .tab{display:none}.tab.on{display:block}
 #chart{height:360px}
-.ac h3{margin:0;font-size:16px}.ac .st{font-size:12.5px;color:var(--mut);margin:4px 0 8px}.ac table{font-size:12.5px}.gl h3{margin:0;font-size:16px}.gl .st{font-size:12.5px;color:var(--mut);margin:4px 0 8px}.gl.ok{border:1.5px solid var(--g)}.gl .ck{font-size:13.5px;padding:3px 0}.gl .ck span{display:inline-block;width:24px}.sess{display:flex;gap:4px;margin:4px 0 8px}.sess i{font-style:normal;font-size:11px;padding:3px 6px;border-radius:6px}.sess i.c{background:var(--gbg);color:var(--g)}.sess i.x{background:var(--rbg);color:var(--r)}.mrng{margin-top:10px;padding-top:8px;border-top:1px solid #0001}.mrng .mh{font-weight:600;font-size:13px;margin-bottom:4px}.mrng b{font-size:15px}.mbar{position:relative;height:6px;border-radius:3px;background:#0001;margin:10px 0 4px}.mbar .seg{position:absolute;top:0;height:6px;border-radius:3px}.mbar .zero{position:absolute;top:-4px;width:2px;height:14px;background:var(--mut)}.mbar .now{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#556;border:2px solid #fff}.dbar{display:flex;align-items:flex-end;gap:3px;height:54px;margin-top:8px}.dbar i{flex:1;min-width:4px;border-radius:2px}
+.ac h3{margin:0;font-size:16px}.ac .st{font-size:12.5px;color:var(--mut);margin:4px 0 8px}.ac table{font-size:12.5px}.gl h3{margin:0;font-size:16px}.gl .st{font-size:12.5px;color:var(--mut);margin:4px 0 8px}.gl.ok{border:1.5px solid var(--g)}.gl .ck{font-size:13.5px;padding:3px 0}.gl .ck span{display:inline-block;width:24px}.sess{display:flex;gap:4px;margin:4px 0 8px}.sess i{font-style:normal;font-size:11px;padding:3px 6px;border-radius:6px}.sess i.c{background:var(--gbg);color:var(--g)}.sess i.x{background:var(--rbg);color:var(--r)}.pff{display:flex;flex-direction:column;gap:3px}.pff input{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:var(--card);color:inherit}.mrng{margin-top:10px;padding-top:8px;border-top:1px solid #0001}.mrng .mh{font-weight:600;font-size:13px;margin-bottom:4px}.mrng b{font-size:15px}.mbar{position:relative;height:6px;border-radius:3px;background:#0001;margin:10px 0 4px}.mbar .seg{position:absolute;top:0;height:6px;border-radius:3px}.mbar .zero{position:absolute;top:-4px;width:2px;height:14px;background:var(--mut)}.mbar .now{position:absolute;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#556;border:2px solid #fff}.dbar{display:flex;align-items:flex-end;gap:3px;height:54px;margin-top:8px}.dbar i{flex:1;min-width:4px;border-radius:2px}
 .field{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
 .field:first-child{border-top:0}.field label{font-weight:600}.field small{display:block;color:var(--mut);font-weight:400;font-size:12px}
 .field input[type=number]{width:96px;font:inherit;padding:7px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);text-align:right}
@@ -338,6 +338,7 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
   <div class="card"><b>Strategy engine · paper</b><div class="mut" style="font-size:12.5px;margin-top:4px">Copies of your live Tradetron strategies, running on Engine-1 with Kotak data. Compare with Tradetron each evening.</div>
    <div class="grid num" id="algosum" style="grid-template-columns:repeat(2,1fr);margin-top:8px"></div></div>
   <div id="golive"></div>
+  <div id="algopf"></div>
   <div id="algocards"></div>
   <div class="card"><b>Engine log</b><div id="algolog" class="log num" style="margin-top:6px"></div></div>
  </section>
@@ -595,6 +596,20 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
    <div class="sess">${(H.sessions||[]).slice().reverse().map(x=>`<i class="${x.clean?'c':'x'}" title="${x.day}">${x.day.slice(8)}</i>`).join('')}</div>
    ${H.today.map(c=>`<div class="ck"><span>${c.ok?'✅':'❌'}</span>${c.label}${c.n?` <small class="r">(${c.n})</small>`:''}</div>`).join('')}
    ${(H.incidents||[]).length?`<details style="margin-top:6px"><summary class="mut" style="font-size:12px">Today's incidents (${H.incidents.length})</summary>${H.incidents.map(i=>`<div style="font-size:12px"><span class="mut">${i.ts.slice(0,5)}</span> ${i.msg}</div>`).join('')}</details>`:''}</div>`;}
+ if(A.portfolios&&!document.querySelector('#algopf details[open]'))$('algopf').innerHTML=A.portfolios.map((p,i)=>{
+  const lk=p.locked!=null?inr(p.locked):'—',names=A.strats.map(s=>s.name);
+  const line=p.hit?`<span class="r">${p.hit}</span>`:!p.on?'Off':p.act?(p.locked!=null?`Locked ${inr(p.locked)} · next +${inr(p.raise)} at ${inr(p.next_at)}`:`Lock starts at ${inr(p.act)} profit (locks ${inr(p.lock)})`):'Stop only';
+  const f=(k,l)=>`<label class="pff"><small>${l}</small><input type="number" inputmode="numeric" id="pf${i}_${k}" value="${p[k]}"></label>`;
+  return `<div class="card ac"><div class="row" style="justify-content:space-between"><h3>Portfolio · ${p.name}</h3>
+   <label class="sw"><input type="checkbox" ${p.on?'checked':''} onchange='savePf(${i},${JSON.stringify(p.name)},{on:this.checked})'><span></span></label></div>
+   <div class="st">${p.strats.join(' + ')||'no strategies'} · stop ${inr(p.stop)}</div>
+   <div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>Book P&L</small><b class="${cls(p.pnl)}">${inr(p.pnl)}</b></div><div><small>Peak</small><b>${inr(p.peak)}</b></div><div><small>Locked</small><b class="${p.locked!=null?'g':''}">${lk}</b></div></div>
+   <div class="st" style="margin-top:8px">${line}</div>
+   <details><summary class="mut" style="font-size:13px">Edit settings</summary>
+    <div class="grid" style="grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px">${f('act','Lock starts at profit ₹')}${f('lock','Lock amount ₹')}${f('step','Every profit increase ₹')}${f('raise','Raise lock by ₹')}${f('stop','Book stop loss ₹')}</div>
+    <div style="margin-top:8px">${names.map(n=>`<label class="row" style="gap:8px;font-size:13.5px;padding:3px 0"><input type="checkbox" class="pfs${i}" value="${n}" ${p.strats.includes(n)?'checked':''}>${n}</label>`).join('')}</div>
+    <button class="btn blue" style="width:100%;margin-top:8px;padding:10px" onclick='savePf(${i},${JSON.stringify(p.name)})'>Save ${p.name}</button>
+    <div class="mut" style="font-size:12px;margin-top:6px">Lock starts at 0 = no profit lock. Applies from the next check (every second).</div></details></div>`}).join('');
  $('algocards').innerHTML=A.strats.map(s=>{const legs=s.legs||[],d=s.daily||[],mx=Math.max(1,...d.map(x=>Math.abs(x[1])));
   return `<div class="card ac"><div class="row" style="justify-content:space-between"><h3>${s.name}</h3>
    <label class="sw"><input type="checkbox" ${s.enabled?'checked':''} onchange='toggleAlgo(${JSON.stringify(s.name)},this.checked)'><span></span></label></div>
@@ -609,6 +624,11 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
    ${legs.length?`<button class="btn sm red" style="margin-top:8px" onclick='algoExit(${JSON.stringify(s.name)})'>Exit this strategy</button>`:''}</div>`}).join('');
  $('algolog').innerHTML=A.events.map(e=>`<div><span class="mut">${e.ts.slice(5,16)}</span> <b>${e.strat}</b> ${e.msg}</div>`).join('')||'<div class="mut">No events yet</div>';
 }
+function savePf(i,name,extra){let b={name};
+ if(extra)b=Object.assign(b,extra);else{['act','lock','step','raise','stop'].forEach(k=>b[k]=+$('pf'+i+'_'+k).value||0);b.strats=[...document.querySelectorAll('.pfs'+i)].filter(x=>x.checked).map(x=>x.value);
+  if(b.act&&b.lock>b.act){toast('✗ Lock amount must be below the starting profit',4000);return}
+  const d=document.querySelector('#algopf details[open]');if(d)d.open=false}
+ post('/api/algo/portfolio',b).then(()=>{algoAt=0;loadAlgo()})}
 function toggleAlgo(name,on){post('/api/algo/toggle',{name,on}).then(()=>{algoAt=0;loadAlgo()})}
 function algoExit(name){ask('Exit '+name,'Squares off this strategy\'s paper legs and stops it for today.',()=>post('/api/algo/exit',{name}).then(()=>{algoAt=0;loadAlgo()}))}
 // ---------- STRATEGY BUILDER (templates -> live legs -> payoff -> paper basket)

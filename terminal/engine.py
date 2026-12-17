@@ -1126,26 +1126,124 @@ class Engine:
         ks = [k for k in sorted(cv) if k <= hhmm.replace(":", "")]
         return cv[ks[-1]] if ks else (0 if cv else None)
 
-    # ---- NSE Morning book stop (mirror of the Tradetron "NSE Morning" portfolio: Rs 10k stop loss)
-    BOOK = ("Sensex Straddle v3", "Sensex Vwap")
-    BOOK_STOP = 10000
+    # ---- Portfolios (17 Dec 2026): book-level stop + profit lock across several strategies, like Tradetron
+    #      Portfolio Management. Settings editable from the Algo tab; state per day survives restarts.
+    PF_DEFAULT = [
+        {"name": "NSE Morning", "strats": ["Sensex Straddle v3", "Sensex Vwap"], "on": True,
+         "stop": 10000, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:15", "end": "15:30"},
+        {"name": "MCX Evening", "strats": ["CrudeoilM Vwap Straddle", "Golden Gold Mini"], "on": False,
+         "stop": 10000, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:00", "end": "23:55"},
+    ]
 
-    def _book_stop(self):
+    def _kv(self, key, day, default):
+        try:
+            with self.book.lock:
+                r = self.book.db.execute("SELECT state FROM algo_state WHERE strat=? AND day=?", (key, day)).fetchone()
+            return json.loads(r[0]) if r else default
+        except Exception:
+            return default
+
+    def _kv_set(self, key, day, val):
+        with self.book.lock:
+            self.book.db.execute("INSERT OR REPLACE INTO algo_state VALUES (?,?,?)", (key, day, json.dumps(val)))
+            self.book.db.commit()
+
+    def portfolios(self):
+        if not hasattr(self, "_pf"):
+            self._pf = self._kv("_portfolios", "all", None) or json.loads(json.dumps(self.PF_DEFAULT))
+        return self._pf
+
+    def set_portfolio(self, cfg):
+        pf = self.portfolios()
+        names = {s.name for s in self.strats}
+        for p in pf:
+            if p["name"] == cfg.get("name"):
+                for k in ("stop", "act", "lock", "step", "raise"):
+                    if k in cfg:
+                        p[k] = max(0.0, float(cfg[k] or 0))
+                if "on" in cfg:
+                    p["on"] = bool(cfg["on"])
+                if "strats" in cfg:
+                    p["strats"] = [n for n in cfg["strats"] if n in names]
+                if p["act"] and p["lock"] > p["act"]:
+                    raise ValueError("lock can't be above the activation profit")
+                self._kv_set("_portfolios", "all", pf)
+                self.book.event("Portfolio " + p["name"], "settings: " + self._pf_text(p))
+                return p
+        raise ValueError("unknown portfolio")
+
+    @staticmethod
+    def _pf_text(p):
+        s = f"{'ON' if p['on'] else 'OFF'} · stop {p['stop']:.0f}"
+        if p["act"]:
+            s += f" · at +{p['act']:.0f} lock {p['lock']:.0f}, every +{p['step']:.0f} raise {p['raise']:.0f}"
+        return s
+
+    @staticmethod
+    def pf_lock(p, peak):
+        """Locked profit for a given peak: lock at act, then +raise for every full +step above act."""
+        if not p["act"] or peak < p["act"]:
+            return None
+        n = int((peak - p["act"]) // p["step"]) if p["step"] else 0
+        return p["lock"] + n * p["raise"]
+
+    def _pf_state(self, day):
+        if getattr(self, "_pfs_day", "") != day:
+            self._pfs_day, self._pfs = day, self._kv("_pf_state", day, {})
+        return self._pfs
+
+    def _portfolio_step(self):
         t = now_ist()
-        if t.weekday() >= 5 or not 915 <= hm(t) <= 1530:
-            return
-        ss = [s for s in self.strats if s.name in self.BOOK and s.enabled]
-        if not ss or not any(s.open_legs() for s in ss) or any(s.stale() for s in ss):
-            return
-        p = sum(s.pnl() for s in ss)
-        if p <= -self.BOOK_STOP:
-            for s in ss:
-                if s.open_legs() or not s.st.get("done"):
-                    s.exit_all(f"NSE Morning book stop ₹{self.BOOK_STOP:,} hit (book P&L {p:.0f})")
+        day = t.strftime("%Y-%m-%d")
+        sts = self._pf_state(day)
+        for p in self.portfolios():
+            st = sts.setdefault(p["name"], {"peak": 0.0, "pnl": 0.0, "hit": "", "lock": None})
+            ss = [s for s in self.strats if s.name in p["strats"]]
+            if not ss:
+                continue
+            try:
+                st["pnl"] = round(sum(s.pnl() for s in ss), 2)
+            except Exception:
+                continue
+            if not p["on"] or st["hit"] or t.weekday() >= 5:
+                continue
+            if not p["start"].replace(":", "") <= t.strftime("%H%M") <= p["end"].replace(":", ""):
+                continue
+            if not any(s.open_legs() for s in ss) or any(s.stale() for s in ss):
+                continue
+            pnl = st["pnl"]
+            if pnl > st["peak"]:
+                st["peak"] = pnl
+            st["lock"] = self.pf_lock(p, st["peak"])
+            why = ""
+            if p["stop"] and pnl <= -p["stop"]:
+                why = f"portfolio {p['name']} stop ₹{p['stop']:,.0f} hit (P&L {pnl:,.0f})"
+            elif st["lock"] is not None and pnl <= st["lock"]:
+                why = f"portfolio {p['name']} profit lock ₹{st['lock']:,.0f} hit (peak {st['peak']:,.0f}, P&L {pnl:,.0f})"
+            if why:
+                st["hit"] = why
+                for s in ss:
+                    s.exit_all(why)
                     s.st["done"] = True
                     s.save()
-            self.ctx.push(f"NSE Morning book stop hit: book P&L {p:.0f}. Sensex strategies exited for the day.",
-                          tags="warning")
+                self.book.event("Portfolio " + p["name"], "EXIT ALL: " + why)
+                self.ctx.push(why + " - all its strategies exited for the day", tags="warning")
+            if time.time() - getattr(self, "_pfs_saved", 0) > 10 or why:
+                self._pfs_saved = time.time()
+                self._kv_set("_pf_state", day, sts)
+
+    def pf_info(self):
+        sts = self._pf_state(now_ist().strftime("%Y-%m-%d"))
+        out = []
+        for p in self.portfolios():
+            st = sts.get(p["name"], {})
+            nxt = None
+            if p["act"]:
+                pk = st.get("peak", 0)
+                nxt = p["act"] if pk < p["act"] else p["act"] + (int((pk - p["act"]) // p["step"]) + 1) * p["step"] if p["step"] else None
+            out.append(dict(p, pnl=st.get("pnl", 0), peak=st.get("peak", 0), locked=st.get("lock"), hit=st.get("hit", ""),
+                            next_at=nxt, text=self._pf_text(p)))
+        return out
 
     def _track_range(self):
         n = time.time()
@@ -1253,9 +1351,11 @@ class Engine:
             except Exception:
                 pass
             try:
-                self._book_stop()
-            except Exception:
-                pass
+                self._portfolio_step()
+            except Exception as e:
+                if time.time() - getattr(self, "_pf_err_t", 0) > 300:
+                    self._pf_err_t = time.time()
+                    self.book.event("Portfolio", "ERROR " + repr(e)[:200])
             self._loop_t = time.time()
             try:
                 self._beat()
@@ -1298,4 +1398,8 @@ class Engine:
         m = self.ctx.m
         h["gov"] = {"q": round(getattr(m, "q_every", 1), 1), "c": round(getattr(m, "c_every", 3), 1),
                     "rl": getattr(m, "rl_count", 0), "rebuilds": getattr(m.c, "rebuilds", 0), "loop_age": round(time.time() - getattr(self, "_loop_t", 0), 1)}
-        return {"strats": out, "events": self.book.events(n=60), "health": h}
+        try:
+            pf = self.pf_info()
+        except Exception as e:
+            pf = [{"name": "error", "err": repr(e)}]
+        return {"strats": out, "events": self.book.events(n=60), "health": h, "portfolios": pf}
