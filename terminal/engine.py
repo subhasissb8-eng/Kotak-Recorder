@@ -735,6 +735,9 @@ class CrudeVwapStraddle(Strategy):
                     self.sell_straddle(exp, atm, fut, "shift")
             return
         if st["n"] == 0 and 930 <= x < 2315:
+            if exp == t.strftime("%Y-%m-%d") and x >= 2200:      # 17 Dec 2026: no fresh entry on option expiry day from 22:00
+                st["status"] = "option expiry day after 22:00, no fresh entry"
+                return
             c, v = self.c.bars5("CRUDEOILM", [(atm, "CE"), (atm, "PE")], self.sess_start, mode="combined")
             if c is None:
                 st["status"] = f"waiting for recorder 5-min data on the {atm} straddle"
