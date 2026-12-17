@@ -156,6 +156,58 @@ class Book:
 
 
 # ====================================================================== helpers
+
+class Health:
+    """17 Dec 2026: self-check for go-live. Every failure that hit Engine-1 on 17 Dec is counted per session;
+    a session is CLEAN only if none happened. Go-live gate = last 10 sessions clean."""
+    CHECKS = [("loop_stall", "Strategy loop never froze"), ("exit_reject", "No rejected exit / SL order"),
+              ("sl_late", "Every SL filled within 5 s of breach"), ("stale_quote", "No sold leg left without a quote > 30 s"),
+              ("restart", "No unplanned restart")]
+    NEED = 10
+
+    def __init__(self, book, push):
+        self.book, self.push, self._alert_t = book, push, {}
+        with book.lock:
+            book.db.execute("CREATE TABLE IF NOT EXISTS health (day TEXT, ts TEXT, kind TEXT, msg TEXT)")
+            book.db.commit()
+
+    def note(self, kind, msg, alert=True, every=300):
+        t = now_ist()
+        with self.book.lock:
+            self.book.db.execute("INSERT INTO health VALUES (?,?,?,?)",
+                                 (t.strftime("%Y-%m-%d"), t.strftime("%H:%M:%S"), kind, msg[:200]))
+            self.book.db.commit()
+        k = kind + msg[:40]
+        if alert and time.time() - self._alert_t.get(k, 0) > every:
+            self._alert_t[k] = time.time()
+            self.push(f"⚠️ {msg}", title="Engine-1 health", tags="warning")
+
+    def report(self):
+        with self.book.lock:
+            rows = self.book.db.execute("SELECT day, ts, kind, msg FROM health ORDER BY rowid DESC LIMIT 400").fetchall()
+            days = [r[0] for r in self.book.db.execute(
+                "SELECT DISTINCT day FROM algo_trades ORDER BY day DESC LIMIT 30").fetchall()]
+        today = now_ist().strftime("%Y-%m-%d")
+        if today not in days and now_ist().weekday() < 5:
+            days.insert(0, today)
+        bad = {}
+        for d, ts, k, m in rows:
+            if k in dict(self.CHECKS):
+                bad.setdefault(d, set()).add(k)
+        streak = 0
+        for d in days:
+            if d == today and now_ist().hour < 16 and not bad.get(d):
+                continue                         # today counts only once the session is over
+            if bad.get(d):
+                break
+            streak += 1
+        return {"today": [{"k": k, "label": lbl, "ok": k not in bad.get(today, set()),
+                           "n": sum(1 for r in rows if r[0] == today and r[2] == k)} for k, lbl in self.CHECKS],
+                "streak": streak, "need": self.NEED, "ready": streak >= self.NEED,
+                "sessions": [{"day": d, "clean": not bad.get(d)} for d in days[:self.NEED]],
+                "incidents": [{"ts": r[1], "kind": r[2], "msg": r[3]} for r in rows if r[0] == today][:15]}
+
+
 class Ctx:
     """Market access shared by all strategies."""
 
@@ -166,6 +218,7 @@ class Ctx:
         self._futk = {}
         self._vix = (0, None)
         self._direct = {}
+        self.health = None
 
     # -- expiries
     def expiries(self, und):
@@ -468,11 +521,15 @@ class Strategy:
             if time.time() - getattr(self, "_rej_t", 0) > 60:
                 self._rej_t = time.time()
                 self.log(f"REJECT {tag}: unknown instrument {neo}")
+            if not tag.startswith(("entry", "hedge", "re-entry", "anchor")):
+                self.c.health.note("exit_reject", f"{self.name}: {tag} rejected (unknown instrument)")
             return None
         px = self.c.fill_price(neo, side, mode or (self.entry_mode if tag.startswith(("entry", "hedge", "re-entry", "anchor"))
                                                   else self.exit_mode))
         if not px:
             self.log(f"REJECT {tag} {meta['symbol']}: no price")
+            if not tag.startswith(("entry", "hedge", "re-entry", "anchor")):
+                self.c.health.note("exit_reject", f"{self.name}: {tag} {meta['symbol']} rejected (no price)")
             return None
         qty = int(lots) * int(meta["lot"])
         self.c.book.add(self.name, meta, neo, side, qty, px, tag)
@@ -558,11 +615,20 @@ def leg_cycle(s, key, max_re=2, cutoff=None):
         if time.time() - getattr(s, "_noq", 0) > 60:      # never skip a stop check silently
             s._noq = time.time()
             s.log(f"WARN no fresh quote for {key} - SL check waiting")
+            if L["open"]:
+                s.c.health.note("stale_quote", f"{s.name}: no quote > 30 s for sold {key} - SL blind")
         return
     if L["open"]:
         if ltp >= L["entry"] * 1.2:
+            L.setdefault("sl_at", time.time())
             if not s.close_leg(L["neo"], f"SL 20% {key}") and s.positions().get(L["neo"], {}).get("qty"):
+                if time.time() - L["sl_at"] > 5:            # breach not executed - alert every minute
+                    s.c.health.note("sl_late", f"{s.name}: {key} SL breached {time.time() - L['sl_at']:.0f}s ago, "
+                                               f"NOT executed (LTP {ltp:.2f} vs SL {L['entry'] * 1.2:.2f})", every=60)
                 return                                  # exit failed: keep leg open, retry next second
+            late = time.time() - L.pop("sl_at")
+            if late > 5:
+                s.c.health.note("sl_late", f"{s.name}: {key} SL filled {late:.0f}s after breach", alert=False)
             L["open"] = False
             if getattr(s, "BE_OTHER", False):              # 16 Dec 2026: other side now exits at its entry price
                 O = s.st.get("PE" if key == "CE" else "CE")
@@ -934,6 +1000,8 @@ class Engine:
     def __init__(self, market, desk, path, ntfy=""):
         self.book = Book(path)
         self.ctx = Ctx(market, desk, self.book, ntfy)
+        self.health = self.ctx.health = Health(self.book, self.ctx.push)
+        market.on_rate_limit = lambda: None
         self.strats = [SensexStraddleV3(self.ctx), SensexVwap(self.ctx), CrudeVwapStraddle(self.ctx),
                        GoldenGoldMini(self.ctx)]
         en = self._kv_get()
@@ -968,7 +1036,33 @@ class Engine:
         return out
 
     def start(self):
+        self._loop_t = time.time()
+        self._startup_note()
         threading.Thread(target=self._loop, daemon=True).start()
+        threading.Thread(target=self._watchdog, daemon=True).start()
+
+    def _startup_note(self):
+        """An unplanned restart during market hours (crash / out of memory / watchdog) counts against the session.
+        update.sh writes /opt/engine/data/planned_restart first, so code updates don't count."""
+        flag = os.path.join(os.path.dirname(self.book.path), "planned_restart")
+        planned = os.path.exists(flag) and time.time() - os.path.getmtime(flag) < 300
+        if planned:
+            os.remove(flag)
+        t = now_ist()
+        if not planned and t.weekday() < 5 and 915 <= hm(t) <= 2345:
+            self.health.note("restart", "engine restarted unexpectedly during market hours")
+
+    def _watchdog(self):
+        """Self-heal: if the strategy loop stops beating for 30 s (hung call, deadlock), alert and restart the
+        service - systemd brings it back in 5 s, state and positions reload from the database."""
+        while True:
+            time.sleep(5)
+            if time.time() - self._loop_t > 30:
+                self.health.note("loop_stall", f"strategy loop frozen {time.time() - self._loop_t:.0f}s - auto-restarting")
+                time.sleep(2)
+                flag = os.path.join(os.path.dirname(self.book.path), "planned_restart")
+                open(flag, "w").close()          # the restart itself is already counted as loop_stall
+                os._exit(1)
 
     def _beat(self):
         """Heartbeat for diag: proves the strategy loop is alive and shows each strategy's state."""
@@ -1075,6 +1169,7 @@ class Engine:
                 self._track_range()
             except Exception:
                 pass
+            self._loop_t = time.time()
             try:
                 self._beat()
             except Exception:
@@ -1108,4 +1203,11 @@ class Engine:
                 out.append(d)
             except Exception as e:
                 out.append({"name": s.name, "err": repr(e)})
-        return {"strats": out, "events": self.book.events(n=60)}
+        try:
+            h = self.health.report()
+        except Exception as e:
+            h = {"err": repr(e)}
+        m = self.ctx.m
+        h["gov"] = {"q": round(getattr(m, "q_every", 1), 1), "c": round(getattr(m, "c_every", 3), 1),
+                    "rl": getattr(m, "rl_count", 0), "loop_age": round(time.time() - getattr(self, "_loop_t", 0), 1)}
+        return {"strats": out, "events": self.book.events(n=60), "health": h}

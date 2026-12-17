@@ -15,6 +15,7 @@ if ! swapon --show | grep -q /swapfile; then
 fi
 # recorder too (same repo)
 curl -sfL "https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/main/recorder.py?$(date +%s)" -o /tmp/recorder.py && python3 -m py_compile /tmp/recorder.py && sudo cp /tmp/recorder.py /opt/engine/recorder.py && sudo systemctl restart recorder
+touch /opt/engine/data/planned_restart   # code update: not an unplanned restart
 sudo systemctl restart terminal
 sleep 3
 echo "UPDATED - terminal is $(systemctl is-active terminal), recorder is $(systemctl is-active recorder)"

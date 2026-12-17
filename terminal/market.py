@@ -96,6 +96,7 @@ class Market:
     def _loop(self):
         last_chain = last_quote = 0
         self.cool_until = 0
+        self.q_every, self.c_every, self._rl_t, self.rl_count = QUOTE_EVERY, CHAIN_EVERY, 0, 0
         while not self._stop:
             t = time.time()
             if t < self.cool_until:              # backing off after a Kotak 429
@@ -106,19 +107,32 @@ class Market:
                     self.day = now_ist().date()
                     self.candles, self.straddle, self.backfilled = {}, {}, set()
             try:
-                if t - last_chain >= CHAIN_EVERY:
+                if self._rl_t and t - self._rl_t > 60 and (self.q_every > QUOTE_EVERY or self.c_every > CHAIN_EVERY):
+                    self.q_every = max(QUOTE_EVERY, self.q_every / 1.25)    # clean for 60 s: speed back up
+                    self.c_every = max(CHAIN_EVERY, self.c_every / 1.25)
+                    self._rl_t = t
+                if t - last_chain >= self.c_every:
                     last_chain = t
                     self._refresh_chain()
-                if t - last_quote >= QUOTE_EVERY:
+                if t - last_quote >= self.q_every:
                     last_quote = t
                     self._refresh_quotes()
                     if self.on_tick:
                         self.on_tick()
             except Exception as e:  # never let the loop die
                 self.chain_err = f"loop: {e!r}"[:200]
-                if "429" in repr(e) or "rate limit" in repr(e).lower():
-                    self.cool_until = time.time() + 2
+                self._throttled(e)
             time.sleep(0.2)
+
+    def _throttled(self, e):
+        """Adaptive governor: on a Kotak 429 pause 2 s and poll slower (quotes up to 4 s, chain up to 10 s);
+        the loop speeds back up after each clean minute. Stop checks fetch their own quote, so they never wait."""
+        if "429" in repr(e) or "rate limit" in repr(e).lower():
+            self.rl_count = getattr(self, "rl_count", 0) + 1
+            self._rl_t = time.time()
+            self.cool_until = time.time() + 2
+            self.q_every = min(4.0, getattr(self, "q_every", QUOTE_EVERY) * 1.5)
+            self.c_every = min(10.0, getattr(self, "c_every", CHAIN_EVERY) * 1.5)
 
     def _load_expiries(self, und):
         if und in self.expiries:
@@ -219,6 +233,7 @@ class Market:
                 r = self.c.quotes(instrument_tokens=toks[i:i + 50], quote_type="all")
             except Exception as e:
                 self.chain_err = f"quotes: {e!r}"[:200]
+                self._throttled(e)
                 continue
             out += r if isinstance(r, list) else (r.get("data") or [] if isinstance(r, dict) else [])
         ts = time.time()
