@@ -407,7 +407,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "portfolio-2"
+VERSION = "portfolio-3"
 
 
 @app.get("/api/version")
