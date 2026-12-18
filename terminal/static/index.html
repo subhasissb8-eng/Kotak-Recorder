@@ -237,6 +237,14 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
    <div class="setrow"><span>Open interest chart</span><input type="checkbox" class="tgl" data-h="oi"></div>
   </div>
   <div class="card"><b style="font-size:15px">Security</b>
+   <div class="setrow"><span>Password<small>Change the password you sign in with</small></span><button class="btn sm" onclick="pwToggle()">Change</button></div>
+   <form id="pwForm" style="display:none;padding:6px 0 4px" onsubmit="pwSave(event)">
+    <input type="text" name="username" value="engine1" autocomplete="username" style="display:none">
+    <input id="pwCur" type="password" autocomplete="current-password" placeholder="Current password" style="display:block;box-sizing:border-box;width:100%;margin:5px 0;padding:10px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)">
+    <input id="pwNew" type="password" autocomplete="new-password" placeholder="New password (8+ characters, no spaces)" style="display:block;box-sizing:border-box;width:100%;margin:5px 0;padding:10px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)">
+    <input id="pwNew2" type="password" autocomplete="new-password" placeholder="Type new password again" style="display:block;box-sizing:border-box;width:100%;margin:5px 0;padding:10px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)">
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn sm" type="submit" id="pwBtn">Save password</button><button class="btn sm" type="button" onclick="pwToggle(false)">Cancel</button></div>
+   </form>
    <div class="setrow" style="display:none"><span>Face ID lock<small id="fidSub">Unlock Engine-1 with Face ID</small></span><span id="fidAct"></span></div>
    <div class="setrow" id="fidMinRow" style="display:none"><span>Lock after away<small>Minutes the app can be in the background before Face ID is asked again</small></span>
     <select id="fidMin" onchange="fidSet({lock_min:+this.value})"><option value="1">1 min</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select></div>
@@ -1002,6 +1010,18 @@ async function fidSetup(){if(!window.PublicKeyCredential){toast('✗ This browse
  }catch(e){toast('✗ '+(e.name==='NotAllowedError'?'Face ID setup cancelled':(e.message||'setup failed')),4500)}}
 function fidSet(b){post('/api/passkey/settings',b).then(fidLoad)}
 function fidRemove(){ask('Remove Face ID','Engine-1 will ask for your password instead. You can set Face ID up again any time.',()=>post('/api/passkey/remove',{}).then(fidLoad))}
+function pwToggle(on){const f=$('pwForm');const show=on===undefined?f.style.display==='none':on;f.style.display=show?'block':'none';if(!show){['pwCur','pwNew','pwNew2'].forEach(i=>$(i).value='')}else $('pwCur').focus()}
+async function pwSave(ev){ev.preventDefault();const cur=$('pwCur').value,n1=$('pwNew').value,n2=$('pwNew2').value;
+ if(!cur||!n1){toast('Fill in all three boxes',4000);return}
+ if(n1!==n2){toast('✗ The two new passwords don\'t match',4000);return}
+ if(n1.length<8||/\s/.test(n1)){toast('✗ New password: 8+ characters, no spaces',4000);return}
+ $('pwBtn').disabled=true;
+ try{const r=await fetch('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current:cur,new:n1})});
+  if(r.status===401){location.href='/login';return}
+  const j=await r.json().catch(()=>({ok:false,msg:'Engine-1 did not answer'}));
+  toast((j.ok?'✓ ':'✗ ')+(j.msg||''),j.ok?3500:5000);if(j.ok)pwToggle(false)}
+ catch(e){toast('✗ Engine-1 did not answer',5000)}
+ finally{$('pwBtn').disabled=false}}
 async function signOut(){if(!confirm('Sign out of Engine-1 on this phone?'))return;try{await fetch('/logout',{method:'POST'})}catch(e){}location.href='/login'}
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(ST&&ST.theme==='auto')applySettings(ST)});
 (async()=>{try{const r=await fetch('/api/settings');if(!r.ok)return;ST=await r.json();applySettings(ST);

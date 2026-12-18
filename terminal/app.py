@@ -249,6 +249,43 @@ async def passkey_settings(request: Request):
     return {"ok": True, "msg": f"Face ID lock {'ON' if s['on'] else 'OFF'} · locks after {s['lock_min']} min away"}
 
 
+@app.post("/api/password")
+async def change_password(request: Request):
+    """19 Dec 2026: change the login password from the app (Settings > Security). Needs the current one."""
+    global PASSWORD
+    ip = request.client.host if request.client else "?"
+    n, t = _fails.get(ip, (0, 0))
+    if n >= 5 and time.time() - t < 600:
+        return JSONResponse({"ok": False, "msg": "Too many wrong tries, wait 10 min"}, status_code=429)
+    b = await request.json()
+    cur, new = str(b.get("current", "")), str(b.get("new", ""))
+    if not (PASSWORD and hmac.compare_digest(cur, PASSWORD)):
+        _fails[ip] = (n + 1, time.time())
+        return JSONResponse({"ok": False, "msg": "Current password is wrong"}, status_code=403)
+    if len(new) < 8 or len(new) > 64 or any(c.isspace() or not c.isprintable() for c in new):
+        return JSONResponse({"ok": False, "msg": "New password: 8-64 characters, no spaces"}, status_code=400)
+    if new == cur:
+        return JSONResponse({"ok": False, "msg": "New password is the same as the current one"}, status_code=400)
+    try:
+        lines = open(ENV_PATH).read().splitlines() if os.path.exists(ENV_PATH) else []
+        out, done = [], False
+        for line in lines:
+            if line.startswith("TERMINAL_PASSWORD="):
+                out.append("TERMINAL_PASSWORD=" + new)
+                done = True
+            else:
+                out.append(line)
+        if not done:
+            out.append("TERMINAL_PASSWORD=" + new)
+        with open(ENV_PATH, "w") as f:          # in place, so owner and 600 permissions stay
+            f.write("\n".join(out) + "\n")
+    except Exception as e:
+        return JSONResponse({"ok": False, "msg": "Could not save on Engine-1: " + str(e)[:80]}, status_code=500)
+    _fails.pop(ip, None)
+    PASSWORD = new
+    return {"ok": True, "msg": "Password changed. Use the new one next time you sign in."}
+
+
 @app.post("/api/passkey/remove")
 def passkey_remove():
     pk.remove_all()
@@ -501,7 +538,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "tt-sync-19dec"
+VERSION = "pw-change"
 
 
 @app.get("/api/version")
