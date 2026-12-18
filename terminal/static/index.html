@@ -604,17 +604,17 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
  if(A.portfolios&&!document.querySelector('#algopf details[open]'))$('algopf').innerHTML=A.portfolios.map((p,i)=>{
   const lk=p.locked!=null?inr(p.locked):'—',names=A.strats.map(s=>s.name);
   const line=p.hit?`<span class="r">${p.hit}</span>`:!p.on?'Off':p.act?(p.locked!=null?`Locked ${inr(p.locked)} · next +${inr(p.raise)} at ${inr(p.next_at)}`:`Lock starts at ${inr(p.act)} profit (locks ${inr(p.lock)})`):'Stop only';
-  const f=(k,l)=>`<label class="pff"><small>${l}</small><input type="number" inputmode="numeric" id="pf${i}_${k}" value="${p[k]}"></label>`;
+  const f=(k,l)=>`<label class="pff"><small>${l}</small><input type="number" inputmode="numeric" id="pf${i}_${k}" value="${p[k]??0}"></label>`;
   return `<div class="card ac"><div class="row" style="justify-content:space-between"><h3>Portfolio · ${p.name}</h3>
    <label class="sw"><input type="checkbox" ${p.on?'checked':''} onchange='savePf(${i},${JSON.stringify(p.name)},{on:this.checked})'><span></span></label></div>
-   <div class="st">${p.strats.join(' + ')||'no strategies'} · stop ${inr(p.stop)}</div>
+   <div class="st">${p.strats.join(' + ')||'no strategies'} · stop ${inr(p.stop)}${p.target?' · target '+inr(p.target):''}</div>
    <div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>Book P&L</small><b class="${cls(p.pnl)}">${inr(p.pnl)}</b></div><div><small>Peak</small><b>${inr(p.peak)}</b></div><div><small>Locked</small><b class="${p.locked!=null?'g':''}">${lk}</b></div></div>
    <div class="st" style="margin-top:8px">${line}</div>
    <details><summary class="mut" style="font-size:13px">Edit settings</summary>
-    <div class="grid" style="grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px">${f('act','Lock starts at profit ₹')}${f('lock','Lock amount ₹')}${f('step','Every profit increase ₹')}${f('raise','Raise lock by ₹')}${f('stop','Book stop loss ₹')}</div>
+    <div class="grid" style="grid-template-columns:repeat(2,1fr);gap:8px;margin-top:8px">${f('act','Lock starts at profit ₹')}${f('lock','Lock amount ₹')}${f('step','Every profit increase ₹')}${f('raise','Raise lock by ₹')}${f('stop','Book stop loss ₹')}${f('target','Book target ₹')}</div>
     <div style="margin-top:8px">${names.map(n=>`<label class="row" style="gap:8px;font-size:13.5px;padding:3px 0"><input type="checkbox" class="pfs${i}" value="${n}" ${p.strats.includes(n)?'checked':''}>${n}</label>`).join('')}</div>
     <button class="btn blue" style="width:100%;margin-top:8px;padding:10px" onclick='savePf(${i},${JSON.stringify(p.name)})'>Save ${p.name}</button>
-    <div class="mut" style="font-size:12px;margin-top:6px">Lock starts at 0 = no profit lock. Applies from the next check (every second).</div></details></div>`}).join('');
+    <div class="mut" style="font-size:12px;margin-top:6px">Lock starts at 0 = no profit lock. Target 0 = no target. Applies from the next check (every second).</div></details></div>`}).join('');
  $('algocards').innerHTML=A.strats.map(s=>{const legs=s.legs||[],d=s.daily||[],mx=Math.max(1,...d.map(x=>Math.abs(x[1])));
   return `<div class="card ac"><div class="row" style="justify-content:space-between"><h3>${s.name}</h3>
    <label class="sw"><input type="checkbox" ${s.enabled?'checked':''} onchange='toggleAlgo(${JSON.stringify(s.name)},this.checked)'><span></span></label></div>
@@ -631,7 +631,7 @@ async function loadAlgo(){if(Date.now()-algoAt<3000)return;algoAt=Date.now();
  $('algolog').innerHTML=A.events.map(e=>`<div><span class="mut">${e.ts.slice(5,16)}</span> <b>${e.strat}</b> ${e.msg}</div>`).join('')||'<div class="mut">No events yet</div>';
 }
 function savePf(i,name,extra){let b={name};
- if(extra)b=Object.assign(b,extra);else{['act','lock','step','raise','stop'].forEach(k=>b[k]=+$('pf'+i+'_'+k).value||0);b.strats=[...document.querySelectorAll('.pfs'+i)].filter(x=>x.checked).map(x=>x.value);
+ if(extra)b=Object.assign(b,extra);else{['act','lock','step','raise','stop','target'].forEach(k=>b[k]=+$('pf'+i+'_'+k).value||0);b.strats=[...document.querySelectorAll('.pfs'+i)].filter(x=>x.checked).map(x=>x.value);
   if(b.act&&b.lock>b.act){toast('✗ Lock amount must be below the starting profit',4000);return}
   const d=document.querySelector('#algopf details[open]');if(d)d.open=false}
  post('/api/algo/portfolio',b).then(()=>{algoAt=0;loadAlgo()})}

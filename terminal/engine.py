@@ -1130,9 +1130,9 @@ class Engine:
     #      Portfolio Management. Settings editable from the Algo tab; state per day survives restarts.
     PF_DEFAULT = [
         {"name": "NSE Morning", "strats": ["Sensex Straddle v3", "Sensex Vwap"], "on": True,
-         "stop": 10000, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:15", "end": "15:30"},
+         "stop": 10000, "target": 0, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:15", "end": "15:30"},
         {"name": "MCX Evening", "strats": ["CrudeoilM Vwap Straddle", "Golden Gold Mini"], "on": True,
-         "stop": 10000, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:00", "end": "23:55"},
+         "stop": 10000, "target": 0, "act": 5000, "lock": 3000, "step": 500, "raise": 200, "start": "09:00", "end": "23:55"},
     ]
 
     def _kv(self, key, day, default):
@@ -1151,6 +1151,8 @@ class Engine:
     def portfolios(self):
         if not hasattr(self, "_pf"):
             self._pf = self._kv("_portfolios", "all", None) or json.loads(json.dumps(self.PF_DEFAULT))
+            for p in self._pf:
+                p.setdefault("target", 0)   # 18 Dec 2026: book target added
         return self._pf
 
     def set_portfolio(self, cfg):
@@ -1158,7 +1160,7 @@ class Engine:
         names = {s.name for s in self.strats}
         for p in pf:
             if p["name"] == cfg.get("name"):
-                for k in ("stop", "act", "lock", "step", "raise"):
+                for k in ("stop", "target", "act", "lock", "step", "raise"):
                     if k in cfg:
                         p[k] = max(0.0, float(cfg[k] or 0))
                 if "on" in cfg:
@@ -1167,6 +1169,8 @@ class Engine:
                     p["strats"] = [n for n in cfg["strats"] if n in names]
                 if p["act"] and p["lock"] > p["act"]:
                     raise ValueError("lock can't be above the activation profit")
+                if p["target"] and p["act"] and p["target"] <= p["act"]:
+                    raise ValueError("target must be above the lock-start profit")
                 self._kv_set("_portfolios", "all", pf)
                 self.book.event("Portfolio " + p["name"], "settings: " + self._pf_text(p))
                 return p
@@ -1175,6 +1179,8 @@ class Engine:
     @staticmethod
     def _pf_text(p):
         s = f"{'ON' if p['on'] else 'OFF'} · stop {p['stop']:.0f}"
+        if p.get("target"):
+            s += f" · target {p['target']:.0f}"
         if p["act"]:
             s += f" · at +{p['act']:.0f} lock {p['lock']:.0f}, every +{p['step']:.0f} raise {p['raise']:.0f}"
         return s
@@ -1216,7 +1222,9 @@ class Engine:
                 st["peak"] = pnl
             st["lock"] = self.pf_lock(p, st["peak"])
             why = ""
-            if p["stop"] and pnl <= -p["stop"]:
+            if p.get("target") and pnl >= p["target"]:
+                why = f"portfolio {p['name']} target ₹{p['target']:,.0f} hit (P&L {pnl:,.0f})"
+            elif p["stop"] and pnl <= -p["stop"]:
                 why = f"portfolio {p['name']} stop ₹{p['stop']:,.0f} hit (P&L {pnl:,.0f})"
             elif st["lock"] is not None and pnl <= st["lock"]:
                 why = f"portfolio {p['name']} profit lock ₹{st['lock']:,.0f} hit (peak {st['peak']:,.0f}, P&L {pnl:,.0f})"
