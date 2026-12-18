@@ -169,7 +169,8 @@ class Market:
             self.chain_err = ""
             for k, legs in rows.items():
                 for leg in legs.values():
-                    self.ltp[leg["neo"]] = (leg["ltp"], ts)
+                    if fnum(leg.get("ltp")) > 0:          # 19 Dec 2026: a 0 price is "no quote", not a price
+                        self.ltp[leg["neo"]] = (leg["ltp"], ts)
             st = self.atm_straddle()
             if st and is_mcx(und):          # MCX has no index: use the synthetic future as spot
                 prev = self.spot.get(und, {}).get("prev")
@@ -258,7 +259,8 @@ class Market:
                     self.spot[u] = {"ltp": ltp, "prev": prev, "ts": ts}
                     self._candle(u, ltp)
                 else:
-                    self.ltp[key] = (ltp, ts)
+                    if ltp and ltp > 0:
+                        self.ltp[key] = (ltp, ts)
 
     def _candle(self, und, px):
         if not market_open(und=und):
@@ -353,7 +355,8 @@ class Market:
             rows, _, _ = self._parse_chain(r, und)
             leg = rows.get(strike, {}).get(otype)
             if leg:
-                self.ltp[leg["neo"]] = (leg["ltp"], time.time())
+                if fnum(leg.get("ltp")) > 0:
+                    self.ltp[leg["neo"]] = (leg["ltp"], time.time())
                 return leg["neo"]
         return None
 
@@ -370,7 +373,7 @@ class Market:
             book = depth.get("buy" if side == "SELL" else "sell") or []
             px = fnum(book[0].get("price")) if book else 0
             ltp = fnum(q.get("ltp"))
-            if ltp:
+            if ltp and ltp > 0:
                 self.ltp[neo] = (ltp, time.time())
             if px > 0:
                 return px, "depth"

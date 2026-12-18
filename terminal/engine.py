@@ -291,10 +291,31 @@ class Ctx:
                 if best is None or key < best[0]:
                     best = (key, ltp)
             v = best and best[1]
-        except Exception:
+            if not v:
+                self._ffut_diag(und, r)
+        except Exception as ex:
             v = None
+            self._ffut_diag(und, repr(ex))
         self._ffut[und] = (time.time(), v)
         return v
+
+    def _ffut_diag(self, und, raw):
+        """19 Dec 2026: Kotak gave no usable future for this MCX underlying - keep one raw sample a day
+        in the event log so the parser can be fixed (17-18 Dec GOLDM fell back to the synthetic price)."""
+        day = now_ist().strftime("%Y-%m-%d")
+        seen = getattr(self, "_ffut_seen", {})
+        if seen.get(und) == day:
+            return
+        seen[und] = day
+        self._ffut_seen = seen
+        try:
+            txt = raw if isinstance(raw, str) else json.dumps(raw, default=str)
+        except Exception:
+            txt = repr(raw)
+        try:
+            self.book.event("Diag " + und, "no front future from Kotak; raw: " + txt[:600])
+        except Exception:
+            pass
 
     def synth(self, und):
         """Synthetic future from the recorder's latest chain (backup when Kotak's future quote fails)."""
@@ -584,8 +605,13 @@ class Strategy:
     def stale(self):
         now = time.time()
         # 17 Dec 2026: only SOLD legs count - a far-OTM hedge that rarely ticks must not block stops/locks
-        return [p["symbol"] for p in self.open_legs().values()
-                if p.get("qty", 0) < 0 and now - self.c.ltp_fresh(p["neo"])[1] > 30]
+        out = []
+        for p in self.open_legs().values():
+            if p.get("qty", 0) < 0:
+                ltp, ts = self.c.ltp_fresh(p["neo"])
+                if not ltp or ltp <= 0 or now - ts > 30:     # 19 Dec 2026: a 0 price is no quote
+                    out.append(p["symbol"])
+        return out
 
     def step(self):
         raise NotImplementedError
@@ -1377,10 +1403,33 @@ class Engine:
             time.sleep(1)
             self.ctx.push(json.dumps(body, separators=(",", ":"))[:3900], title=f"Algo MTM {name} {day}")
 
+    def _lots_note(self):
+        """19 Dec 2026: at 09:15 push today's lots for each Sensex strategy (the Tradetron day schedule), so a
+        lot mismatch like 17 Dec's (4L on Engine-1 vs 3L on Tradetron) is seen before the 09:50 entry."""
+        n = now_ist()
+        if n.weekday() >= 5 or (n.hour, n.minute) < (9, 15) or (n.hour, n.minute) > (9, 45):
+            return
+        day = n.strftime("%Y-%m-%d")
+        if getattr(self, "_lots_day", "") == day:
+            return
+        ex = self.ctx.expiries("SENSEX")
+        if not ex:
+            return
+        self._lots_day = day
+        exp_day = " (expiry day)" if ex[0] == day else ""
+        msg = (f"Lots today{exp_day}: Sensex Straddle v3 {sensex_lots(n, ex)}L, Sensex Vwap {sensex_vwap_lots(n, ex)}L "
+               f"(hedges {VWAP_HEDGE_LOTS}L), CrudeoilM {CrudeVwapStraddle.LOTS}L, Golden Gold Mini {GoldenGoldMini.LOTS}L")
+        self.book.event("Lots check", msg)
+        self.ctx.push(msg, title="Algo lots check", tags="clipboard")
+
     def _loop(self):
         while True:
             try:
                 self._maybe_report()
+            except Exception:
+                pass
+            try:
+                self._lots_note()
             except Exception:
                 pass
             try:
