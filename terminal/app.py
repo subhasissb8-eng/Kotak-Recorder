@@ -501,7 +501,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "pf-target-nofaceid"
+VERSION = "tt-sync-19dec"
 
 
 @app.get("/api/version")

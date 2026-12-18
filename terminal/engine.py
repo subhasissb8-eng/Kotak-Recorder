@@ -656,6 +656,17 @@ def sensex_lots(t, ex):
     return 4 if t.weekday() in (1, 2) else 3
 
 
+def sensex_vwap_lots(t, ex):
+    """19 Dec 2026 (margin fit, same as Tradetron 999402626): Sensex Vwap 2 lots Mon/Thu/Fri and on
+    expiry day, 3 lots Tue/Wed. Hedges stay at the 2-lot base (VWAP_HEDGE_LOTS)."""
+    if ex and ex[0] == t.strftime("%Y-%m-%d"):
+        return 2
+    return 3 if t.weekday() in (1, 2) else 2
+
+
+VWAP_HEDGE_LOTS = 2
+
+
 # ============================================================== Sensex Straddle v3
 class SensexStraddleV3(Strategy):
     name, und, tt_id = "Sensex Straddle v3", "SENSEX", 999157974
@@ -741,7 +752,7 @@ class SensexStraddleV3(Strategy):
 # ===================================================================== Sensex Vwap
 class SensexVwap(Strategy):
     name, und, tt_id = "Sensex Vwap", "SENSEX", 999402626
-    LOTS = 3                                    # default; actual lots per day in st["lots"] (sensex_lots)
+    LOTS = 2                                    # default; actual lots per day in st["lots"] (sensex_vwap_lots)
     BE_OTHER = True
 
     def fresh(self):
@@ -787,11 +798,11 @@ class SensexVwap(Strategy):
             st["status"] = f"ATM±5 strangle {c:.1f} ≥ VWAP {v:.1f}, waiting"
             return
         exp = ex[1] if ex[0] == t.strftime("%Y-%m-%d") else ex[0]
-        lots = st["lots"] = sensex_lots(t, ex)
+        lots = st["lots"] = sensex_vwap_lots(t, ex)
         for k, ot in ((atm + 3000, "CE"), (atm - 3000, "PE")):
             n = self.c.leg("SENSEX", exp, k, ot)
             if n:
-                self.order(n, "BUY", lots, f"hedge {ot}")
+                self.order(n, "BUY", VWAP_HEDGE_LOTS, f"hedge {ot}")
         for k, ot in ((atm + 500, "CE"), (atm - 500, "PE")):
             n = self.c.leg("SENSEX", exp, k, ot)
             if not n:
@@ -842,8 +853,26 @@ class CrudeVwapStraddle(Strategy):
         # anchor CE (bought once, held till exit)
         if x >= 930 and x < 2315 and st["anchor"] is None and time.time() - st.get("anchor_try", 0) > 300:
             st["anchor_try"] = time.time()
-            k = int((atm + 2500 + 999) / 1000) * 1000
-            n = self.c.leg("CRUDEOILM", exp, k, "CE")
+            # 19 Dec 2026 (same as Tradetron 999356102): first round-1000 CE from ATM+1000 whose LTP is
+            # Rs 5-50; a strike above Rs 50 is kept as the fallback if the next one has no usable quote.
+            k, n, prev_k, prev_n = None, None, None, None
+            k0 = int((atm + 1000 + 999) / 1000) * 1000
+            for i in range(6):
+                stk = k0 + i * 1000
+                cand = self.c.leg("CRUDEOILM", exp, stk, "CE")
+                a_ltp = self.c.ltp_fresh(cand, max_age=30)[0] if cand else None
+                if a_ltp is not None and a_ltp >= 5:
+                    if a_ltp <= 50:
+                        k, n = stk, cand
+                        break
+                    prev_k, prev_n = stk, cand
+                else:
+                    k, n = prev_k, prev_n
+                    break
+            if n is None and prev_n is not None:
+                k, n = prev_k, prev_n
+            if k is None:
+                k = k0
             if n and self.order(n, "BUY", 1, "anchor CE"):
                 st["anchor"] = n
                 self.save()
