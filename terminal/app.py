@@ -127,6 +127,7 @@ def _start():
 
 # ------------------------------------------------------------------- auth
 _fails = {}
+FACEID_LOCK = False   # 18 Dec 2026: Face ID lock removed for now at Subhasis's request (password login only). True restores it.
 
 
 @app.middleware("http")
@@ -136,7 +137,7 @@ async def auth(request: Request, call_next):
                    "/apple-touch-icon-precomposed.png", "/icon-512.png", "/favicon.ico") or p.startswith("/passkey/")
     authed = request.cookies.get("tt") == TOKEN
     # Face ID lock: after lock_min minutes away the session cookie alone is not enough
-    if authed and not public and not pk.touch(request.cookies.get("sid")):
+    if FACEID_LOCK and authed and not public and not pk.touch(request.cookies.get("sid")):
         if p.startswith("/api/"):
             return JSONResponse({"error": "login", "locked": True}, status_code=401)
         return RedirectResponse("/login?locked=1")
@@ -189,7 +190,7 @@ def _rp(request):
 @app.get("/passkey/status")
 def passkey_public():
     s = pk.status()
-    return {"has": s["has"], "on": s["on"]}
+    return {"has": s["has"], "on": s["on"] and FACEID_LOCK}
 
 
 @app.post("/passkey/auth/options")
@@ -500,7 +501,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "faceid-2"
+VERSION = "pf-target-nofaceid"
 
 
 @app.get("/api/version")

@@ -237,7 +237,7 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
    <div class="setrow"><span>Open interest chart</span><input type="checkbox" class="tgl" data-h="oi"></div>
   </div>
   <div class="card"><b style="font-size:15px">Security</b>
-   <div class="setrow"><span>Face ID lock<small id="fidSub">Unlock Engine-1 with Face ID</small></span><span id="fidAct"></span></div>
+   <div class="setrow" style="display:none"><span>Face ID lock<small id="fidSub">Unlock Engine-1 with Face ID</small></span><span id="fidAct"></span></div>
    <div class="setrow" id="fidMinRow" style="display:none"><span>Lock after away<small>Minutes the app can be in the background before Face ID is asked again</small></span>
     <select id="fidMin" onchange="fidSet({lock_min:+this.value})"><option value="1">1 min</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option></select></div>
   </div>
