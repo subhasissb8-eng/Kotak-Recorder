@@ -845,7 +845,7 @@ function openTool(id){
  if(id[0]==='@'){const t=id.slice(1);if(t==='desk'){location.href='/desk';return}
   if(t==='chart'){chartView='spot'}go(t);return}
  if(id==='strad'){chartView='straddle';document.querySelectorAll('#chv button').forEach(x=>x.classList.toggle('on',x.dataset.v==='straddle'));go('chart');return}
- tool=id;go('tool');$('ttl').textContent=TOOLS.flatMap(s=>s[1]).find(x=>x[0]===id)[1];tdAt=0;loadTool();
+ tool=id;go('tool');$('ttl').textContent=TOOLS.flatMap(s=>s[1]).find(x=>x[0]===id)[1];tdAt=0;tdPend=true;tdTouch=0;$('toolbox').innerHTML='';loadTool();
 }
 // 19 Dec 2026: load() ticks every second; redrawing the tool each tick closed the date drop-down,
 // cancelled swipes and made the table jump. Now it redraws only when new data arrives (max every 30 s),
@@ -897,7 +897,7 @@ function buildup(doi,dpx){if(!doi)return['—',''];if(doi>0)return dpx>=0?['Long
 // 19 Dec 2026: pick any recorded session (weekend / pre-open shows the last session automatically)
 let tDay=null;
 function dayPick(){const ds=(TD&&TD.days)||[];if(!ds.length)return'';const cur=TD.day,fd=d=>{const x=new Date(d+'T00:00');return x.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})};
- return `<select class="dsel" onchange="tDay=this.value||null;tdAt=0;TD=null;loadTool()" style="margin-left:auto;font:inherit;font-size:13px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:transparent;color:inherit">
+ return `<select class="dsel" onchange="tDay=this.value||null;tdAt=0;TD=null;tdPend=true;this.blur();loadTool()" style="margin-left:auto;font:inherit;font-size:13px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:transparent;color:inherit">
   ${ds.map(d=>`<option value="${d}" ${d===cur?'selected':''}>${fd(d)}</option>`).join('')}</select>`}
 function drawTool(){
  const box=$('toolbox');if(!TD)return;
