@@ -3,7 +3,11 @@
 #   bash <(curl -sL https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/main/terminal/update.sh)
 set -e
 # 17 Dec 2026: fetch by exact commit, not "main" - GitHub's raw cache served a stale index.html for minutes
-SHA=$(curl -sf https://api.github.com/repos/subhasissb8-eng/Kotak-Recorder/commits/main | grep -m1 '"sha"' | cut -d'"' -f4)
+# 19 Dec 2026: retry the commit lookup, and add a cache-buster to every file fetch, so a stale copy is never installed
+for i in 1 2 3; do
+  SHA=$(curl -sf -H "Cache-Control: no-cache" "https://api.github.com/repos/subhasissb8-eng/Kotak-Recorder/commits/main?t=$(date +%s)" | grep -m1 '"sha"' | cut -d'"' -f4)
+  [ -n "$SHA" ] && break; sleep 3
+done
 REF=${SHA:-main}
 REPO=https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/$REF/terminal
 echo "Updating to ${REF:0:7}"
@@ -12,7 +16,7 @@ mkdir -p $DIR/static
 # Face ID sign-in (passkeys) needs the webauthn package - install first so a failure stops before any file changes
 /opt/engine/venv/bin/pip install -q "webauthn>=2.2,<4"
 for f in app.py passkey.py market.py paper.py desk.py engine.py tools.py history.py mock_kotak.py static/index.html static/login.html static/desk.html static/apple-touch-icon.png static/icon-512.png; do
-  curl -sfL "$REPO/$f" -o "$DIR/$f"
+  curl -sfL "$REPO/$f?t=$(date +%s)" -o "$DIR/$f"
 done
 # one-time: 2 GB swap so the server doesn't freeze when memory runs out
 if ! swapon --show | grep -q /swapfile; then
