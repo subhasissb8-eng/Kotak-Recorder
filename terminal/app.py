@@ -538,7 +538,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "e1-fixes-19dec-upd"
+VERSION = "e1-upd-fix-19dec"
 
 
 @app.get("/api/version")

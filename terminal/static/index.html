@@ -1023,7 +1023,10 @@ async function updRun(force){
   const poll=async()=>{
    if(Date.now()-t0>150000){t.textContent='Update is taking long - check again in a minute';b.disabled=false;return}
    try{const v=await (await fetch('/api/version?'+Date.now())).json();
-    if(v.version&&v.version!==from){t.textContent='✓ Updated to '+v.version;toast('✓ Engine-1 updated to '+v.version,4000);setTimeout(()=>location.reload(),2500);return}}catch(e){}
+    if(v.version&&v.version!==from){t.textContent='✓ Updated to '+v.version;toast('✓ Engine-1 updated to '+v.version,4000);setTimeout(()=>location.reload(),2500);return}
+    // 19 Dec: same code re-installed - the version doesn't change, so read the update log instead
+    const lg=await (await fetch('/api/admin/update/log?'+Date.now())).json();
+    if((lg.log||[]).some(l=>l.startsWith('UPDATED'))){t.textContent='✓ Already on the latest version ('+v.version+')';b.disabled=false;return}}catch(e){}
    setTimeout(poll,3000)};
   setTimeout(poll,8000)}
  catch(e){t.textContent='✗ Engine-1 did not answer';b.disabled=false}}
