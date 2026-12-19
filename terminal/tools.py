@@ -18,11 +18,26 @@ class Tools:
         self.cache = {}              # und -> {"day", "last", "mins": [(hhmm, synth, {k: (co, po, cl, pl)}, expiry)]}
         self.lock = threading.Lock()
 
-    def _load(self, und):
-        day = now_ist().strftime("%Y-%m-%d")
-        c = self.cache.get(und)
-        if not c or c["day"] != day:
-            c = self.cache[und] = {"day": day, "last": day + " 00:00", "mins": []}
+    def days(self, und, n=40):
+        """19 Dec 2026: recorded sessions for this underlying, newest first (for the day picker)."""
+        if not os.path.exists(RECORDER_DB):
+            return []
+        db = sqlite3.connect(f"file:{RECORDER_DB}?mode=ro", uri=True, timeout=5)
+        try:
+            rows = db.execute("SELECT DISTINCT substr(ts,1,10) d FROM chain_snap WHERE label=? AND ok=1 ORDER BY d DESC LIMIT ?",
+                              (und, n)).fetchall()
+        finally:
+            db.close()
+        return [r[0] for r in rows]
+
+    def _load(self, und, day=None):
+        day = day or now_ist().strftime("%Y-%m-%d")
+        key = (und, day)
+        c = self.cache.get(key)
+        if not c:
+            if len(self.cache) > 12:                 # keep memory small: drop old past-day caches
+                self.cache.pop(next(iter(self.cache)))
+            c = self.cache[key] = {"day": day, "last": day + " 00:00", "mins": []}
         if not os.path.exists(RECORDER_DB):
             return c
         db = sqlite3.connect(f"file:{RECORDER_DB}?mode=ro", uri=True, timeout=5)
@@ -47,12 +62,20 @@ class Tools:
             c["mins"].append((ts[11:16], st["synth"], snap, exp, st["strike"]))
         return c
 
-    def series(self, und):
+    def series(self, und, day=None):
+        today = now_ist().strftime("%Y-%m-%d")
         with self.lock:
-            c = self._load(und)
+            days = self.days(und)
+            c = self._load(und, day)
             mins = list(c["mins"])
+            if not mins and not day and days:            # weekend / before 09:15: show the last session
+                day = days[0] if days[0] != today else (days[1] if len(days) > 1 else None)
+                if day:
+                    c = self._load(und, day)
+                    mins = list(c["mins"])
         if not mins:
-            return {"und": und, "t": [], "msg": "No recorder data for today yet. It fills in from the first minute of the session."}
+            return {"und": und, "t": [], "days": days, "day": day or today,
+                    "msg": "No recorder data for this day. It fills in from the first minute of the session."}
         exp = mins[-1][3]
         mins = [m for m in mins if m[3] == exp]          # one expiry only (recorder follows the nearest)
         atm = mins[-1][4]
@@ -67,6 +90,9 @@ class Tools:
         with self.m.lock:
             vc = dict(self.m.candles.get("VIX", {}))
         vix = [(vc.get(m[0]) or [None] * 4)[3] for m in mins] if not und in ("CRUDEOILM", "GOLDM") else []
-        return {"und": und, "expiry": exp, "atm": atm, "k": ks, "vix": vix,
+        if (day or today) != today:
+            vix = []                                         # VIX candles are kept for today only
+        return {"und": und, "expiry": exp, "atm": atm, "k": ks, "vix": vix, "days": days, "day": day or today,
+                "past": (day or today) != today,
                 "t": [m[0] for m in mins], "spot": [m[1] for m in mins],
                 "co": col(0), "po": col(1), "cl": col(2), "pl": col(3)}

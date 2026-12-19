@@ -408,8 +408,8 @@ def logout():
 
 
 @app.get("/api/tools/series")
-def tools_series(und: str = None):
-    return tools.series(und or market.und)
+def tools_series(und: str = None, day: str = None):
+    return tools.series(und or market.und, day or None)
 
 
 @app.get("/api/home")
@@ -538,7 +538,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "nifty-vwap-19dec"
+VERSION = "tools-days-19dec"
 
 
 @app.get("/api/version")
