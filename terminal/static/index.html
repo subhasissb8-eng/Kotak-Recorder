@@ -182,6 +182,8 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
 .tgl{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;transition:background .15s;flex:0 0 auto;margin:0}
 .tgl:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
 .tgl:checked{background:var(--acc)}.tgl:checked:after{left:21px}
+.oc-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;text-align:center}
+.oc-row small{display:block;font-size:11px;color:var(--mut);font-weight:600}.oc-row b{display:block;font-size:18px;margin:1px 0}.oc-row em{font-style:normal;font-size:11px;color:var(--mut)}
 .oc-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .oc-t{position:relative;border-radius:14px;padding:10px 12px 10px 14px;background:var(--soft);overflow:hidden}
 .oc-t:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--acc,#3164F4)}
@@ -889,48 +891,36 @@ function idxAt(mins){const t=TD.t,last=t[t.length-1],[h,m]=last.split(':').map(N
 let OIC=null;
 function oicSvg(t,spot,tc,tp,iv){
  const toM=s=>{const[a,b]=s.split(':').map(Number);return a*60+b},n=t.length;
- if(n<2)return'<div class="mut" style="padding:16px 0">Not enough data yet.</div>';
  const cs=[];let cur=null;
  for(let i=0;i<n;i++){const v=spot[i];if(v==null)continue;const b=Math.floor((Math.max(toM(t[i]),555)-555)/iv);
-  if(!cur||cur.b!==b){if(cur)cs.push(cur);const m=555+b*iv;cur={b,t:String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),o:v,h:v,l:v,c:v,i0:i,i1:i}}
+  if(!cur||cur.b!==b){if(cur)cs.push(cur);const m=555+b*iv;cur={b,t:String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),o:v,h:v,l:v,c:v,i1:i}}
   else{cur.h=Math.max(cur.h,v);cur.l=Math.min(cur.l,v);cur.c=v;cur.i1=i}}
  if(cur)cs.push(cur);
- cs.forEach(c=>{c.ce=tc[c.i1];c.pe=tp[c.i1];c.pcr=c.ce?c.pe/c.ce:null});
  const m=cs.length;if(m<2)return'<div class="mut" style="padding:16px 0">Not enough data yet.</div>';
- const W=360,L=6,R=48,P1=[8,176],P2=[196,292],P3=[306,346],H=368,cw=(W-L-R)/m,X=k=>L+cw*(k+.5);
- const rng=(a,pad=.06)=>{let mn=Math.min(...a),mx=Math.max(...a);if(mn===mx){mn-=1;mx+=1}const p=(mx-mn)*pad;return[mn-p,mx+p]};
- const sy=rng(cs.flatMap(c=>[c.h,c.l])),oy=rng(cs.flatMap(c=>[c.ce,c.pe]).filter(v=>v!=null)),py=rng(cs.map(c=>c.pcr).filter(v=>v!=null),.15);
- const Y=(v,[a,b],[y0,y1])=>y0+(b-v)/(b-a)*(y1-y0),dp=spot[n-1]>2e4?0:1;
- let s=`<svg viewBox="0 0 ${W} ${H}" class="oc-svg" onpointermove="oicHover(evt)" onpointerdown="oicHover(evt)" onpointerleave="oicHover(null)">
-  <defs><linearGradient id="gCe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E9F6E" stop-opacity=".35"/><stop offset="1" stop-color="#0E9F6E" stop-opacity="0"/></linearGradient>
-  <linearGradient id="gPe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E5484D" stop-opacity=".35"/><stop offset="1" stop-color="#E5484D" stop-opacity="0"/></linearGradient>
-  <linearGradient id="gPcr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B26B00" stop-opacity=".28"/><stop offset="1" stop-color="#B26B00" stop-opacity="0"/></linearGradient></defs>`;
- // panel backgrounds + grid + right-axis labels
- let lbl='';
- [[P1,sy,v=>kfmt(v.toFixed(dp)),'Spot'],[P2,oy,fOI,'OI'],[P3,py,v=>v.toFixed(2),'PCR']].forEach(([p,r,f,lab])=>{
-  s+=`<rect x="${L}" y="${p[0]}" width="${W-L-R}" height="${p[1]-p[0]}" rx="8" fill="var(--soft)" opacity=".55"/>`;
-  const k=lab==='PCR'?[0,1]:[0,.5,1];k.forEach(q=>{const y=p[0]+q*(p[1]-p[0]),v=r[1]-q*(r[1]-r[0]);
-   s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${W-R+5}" y="${y+3}" font-size="9" fill="var(--mut)">${f(v)}</text>`});
-  lbl+=`<rect x="${L+4}" y="${p[0]+3}" width="${lab.length*6+10}" height="13" rx="6.5" fill="var(--card)" opacity=".9"/><text x="${L+9}" y="${p[0]+12.5}" font-size="9" font-weight="700" fill="var(--mut)">${lab}</text>`});
- if(py[0]<1&&py[1]>1){const y=Y(1,py,P3);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="#B26B00" stroke-opacity=".5" stroke-dasharray="4 3"/>`}
- // candles
- const bw=Math.max(1.5,Math.min(9,cw*.66));
+ cs.forEach(c=>{c.ce=tc[c.i1];c.pe=tp[c.i1];c.pcr=c.ce?c.pe/c.ce:null});
+ const W=360,L=4,R=52,P1=[6,190],P2=[214,318],H=338,cw=(W-L-R)/m,X=k=>L+cw*(k+.5);
+ const rng=(a,pad=.08)=>{let mn=Math.min(...a),mx=Math.max(...a);if(mn===mx){mn-=1;mx+=1}const p=(mx-mn)*pad;return[mn-p,mx+p]};
+ const sy=rng(cs.flatMap(c=>[c.h,c.l])),oy=rng(cs.flatMap(c=>[c.ce,c.pe]).filter(v=>v!=null),.12);
+ const Y=(v,[a,b],[y0,y1])=>y0+(b-v)/(b-a)*(y1-y0),dp=spot[n-1]>2e4?0:1,fx=v=>kfmt(v.toFixed(dp));
+ let s=`<svg viewBox="0 0 ${W} ${H}" class="oc-svg" onpointermove="oicHover(evt)" onpointerdown="oicHover(evt)" onpointerleave="oicHover(null)">`;
+ // spot: high/low labels only, one faint baseline
+ s+=`<line x1="${L}" x2="${W-R}" y1="${P1[1]}" y2="${P1[1]}" stroke="var(--line)"/>`;
+ const hi=Math.max(...cs.map(c=>c.h)),lo=Math.min(...cs.map(c=>c.l));
+ [[hi,'H'],[lo,'L']].forEach(([v,k])=>{const y=Y(v,sy,P1);s+=`<text x="${W-R+6}" y="${y+3}" font-size="9.5" fill="var(--mut)">${k} ${fx(v)}</text>`});
+ const bw=Math.max(2,Math.min(8,cw*.62));
  cs.forEach((c,k)=>{const up=c.c>=c.o,col=up?'#0E9F6E':'#E5484D',x=X(k),yo=Y(c.o,sy,P1),yc=Y(c.c,sy,P1);
-  s+=`<line x1="${x}" x2="${x}" y1="${Y(c.h,sy,P1)}" y2="${Y(c.l,sy,P1)}" stroke="${col}" stroke-width="1.1"/>
-   <rect x="${x-bw/2}" y="${Math.min(yo,yc)}" width="${bw}" height="${Math.max(1.2,Math.abs(yc-yo))}" rx="1.2" fill="${col}"/>`});
- // last price tag
- const lc=cs[m-1],ly=Y(lc.c,sy,P1),lcol=lc.c>=cs[0].o?'#0E9F6E':'#E5484D';
- s+=`<line x1="${L}" x2="${W-R}" y1="${ly}" y2="${ly}" stroke="${lcol}" stroke-dasharray="3 3" stroke-opacity=".7"/>
-  <rect x="${W-R+1}" y="${ly-8}" width="${R-2}" height="16" rx="4" fill="${lcol}"/><text x="${W-R/2}" y="${ly+3.5}" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">${kfmt(lc.c.toFixed(dp))}</text>`;
- // OI areas + PCR area
- const path=(key,r,p)=>cs.map((c,k)=>c[key]==null?'':(k?'L':'M')+X(k).toFixed(1)+','+Y(c[key],r,p).toFixed(1)).join('');
- const area=(key,r,p,g)=>{const d=path(key,r,p);return `<path d="${d}L${X(m-1).toFixed(1)},${p[1]}L${X(0).toFixed(1)},${p[1]}Z" fill="url(#${g})"/>`};
- s+=area('ce',oy,P2,'gCe')+area('pe',oy,P2,'gPe')+`<path d="${path('ce',oy,P2)}" fill="none" stroke="#0E9F6E" stroke-width="2"/><path d="${path('pe',oy,P2)}" fill="none" stroke="#E5484D" stroke-width="2"/>`;
- s+=area('pcr',py,P3,'gPcr')+`<path d="${path('pcr',py,P3)}" fill="none" stroke="#B26B00" stroke-width="1.8"/>`;
- s+=lbl;
- // time axis
- const step=Math.max(1,Math.round(m/5));for(let k=0;k<m;k+=step)s+=`<text x="${k?X(k):L}" y="${H-6}" font-size="9" fill="var(--mut)" text-anchor="${k?'middle':'start'}">${cs[k].t}</text>`;
- s+=`<line id="ocX" x1="0" x2="0" y1="${P1[0]}" y2="${P3[1]}" stroke="var(--ink)" stroke-opacity=".45" stroke-dasharray="3 3" style="display:none"/></svg>`;
+  s+=`<line x1="${x}" x2="${x}" y1="${Y(c.h,sy,P1)}" y2="${Y(c.l,sy,P1)}" stroke="${col}" stroke-width="1.2"/><rect x="${x-bw/2}" y="${Math.min(yo,yc)}" width="${bw}" height="${Math.max(1.5,Math.abs(yc-yo))}" rx="1" fill="${col}"/>`});
+ const lc=cs[m-1],ly=Y(lc.c,sy,P1),lcol=lc.c>=lc.o?'#0E9F6E':'#E5484D';
+ s+=`<rect x="${W-R+2}" y="${ly-8.5}" width="${R-2}" height="17" rx="5" fill="${lcol}"/><text x="${W-R/2+1}" y="${ly+3.5}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">${fx(lc.c)}</text>`;
+ // OI: two plain lines, value labels at the right end
+ const path=key=>cs.map((c,k)=>c[key]==null?'':(k?'L':'M')+X(k).toFixed(1)+','+Y(c[key],oy,P2).toFixed(1)).join('');
+ s+=`<path d="${path('ce')}" fill="none" stroke="#0E9F6E" stroke-width="2.2" stroke-linejoin="round"/><path d="${path('pe')}" fill="none" stroke="#E5484D" stroke-width="2.2" stroke-linejoin="round"/>`;
+ let yC=Y(lc.ce,oy,P2),yP=Y(lc.pe,oy,P2);if(Math.abs(yC-yP)<22){const mid=(yC+yP)/2,up=yC<yP?-1:1;yC=mid+up*11;yP=mid-up*11}
+ s+=`<text x="${W-R+6}" y="${yC-1}" font-size="9" font-weight="700" fill="#0E9F6E">Call</text><text x="${W-R+6}" y="${yC+9}" font-size="9" fill="#0E9F6E">${fOI(lc.ce)}</text>
+  <text x="${W-R+6}" y="${yP-1}" font-size="9" font-weight="700" fill="#E5484D">Put</text><text x="${W-R+6}" y="${yP+9}" font-size="9" fill="#E5484D">${fOI(lc.pe)}</text>`;
+ // time axis: 4 labels
+ [0,Math.round((m-1)/3),Math.round(2*(m-1)/3),m-1].forEach((k,j)=>{s+=`<text x="${j?X(k):L}" y="${H-4}" font-size="9" fill="var(--mut)" text-anchor="${j?'middle':'start'}">${cs[k].t}</text>`});
+ s+=`<line id="ocX" x1="0" x2="0" y1="${P1[0]}" y2="${P2[1]}" stroke="var(--ink)" stroke-opacity=".35" stroke-dasharray="3 3" style="display:none"/></svg>`;
  OIC={cs,L,R,W,cw,X,dp};return s}
 function oicHover(e){const tip=$('ocTip'),ln=document.getElementById('ocX');if(!tip||!ln||!OIC)return;
  if(!e){tip.style.display='none';ln.style.display='none';return}
@@ -996,21 +986,14 @@ function drawTool(){
   const rows=K.map((k,j)=>[k,co[n][j]||0,po[n][j]||0,(co[n][j]||0)-(co[0][j]||0),(po[n][j]||0)-(po[0][j]||0)]);
   h=`<div class="card">${oiBars(rows,TD.atm,'Change since '+t[0])}<div class="leg2"><span><i style="background:#0E9F6E"></i>Call OI</span><span><i style="background:#E5484D"></i>Put OI</span></div></div>`;
  }else if(tool==='oic'){
-  // 19 Dec 2026 (v2): spot as green/red candles on top, call/put OI as shaded areas below, PCR strip, touch crosshair
-  const tc=co.map(sum),tp=po.map(sum),ci=[5,15].includes(tOpt.ci)?tOpt.ci:5;
-  const pc=tp[n]/tc[n],pc0=tp[0]/tc[0],dC=tc[n]-tc[0],dP=tp[n]-tp[0],sp=TD.spot[n],s0=TD.spot.find(x=>x!=null),dS=sp-s0;
-  const chip=(v,txt,inv)=>`<span class="oc-chip ${(inv?-v:v)>0?'up':(inv?-v:v)<0?'dn':''}">${v>0?'▲':v<0?'▼':''} ${txt}</span>`;
+  // 19 Dec 2026 (v3, clean): 15-min spot candles on top, two plain OI lines below, 3 numbers - nothing else
+  const tc=co.map(sum),tp=po.map(sum),pc=tp[n]/tc[n],dC=tc[n]-tc[0],dP=tp[n]-tp[0];
   h=`<div class="card oc">
-   <div class="oc-tiles num">
-    <div class="oc-t sp"><small>Spot</small><b>${kfmt(sp.toFixed(sp>2e4?0:1))}</b>${chip(dS,(dS>=0?'+':'')+dS.toFixed(0)+' · '+(dS/s0*100).toFixed(2)+'%')}</div>
-    <div class="oc-t pcr ${pc>=1?'up':'dn'}"><small>PCR</small><b>${pc.toFixed(2)}</b>${chip(pc-pc0,'from '+pc0.toFixed(2))}</div>
-    <div class="oc-t ce"><small>Call OI</small><b>${fOI(tc[n])}</b>${chip(dC,(dC>=0?'+':'')+fOI(dC),1)}</div>
-    <div class="oc-t pe"><small>Put OI</small><b>${fOI(tp[n])}</b>${chip(dP,(dP>=0?'+':'')+fOI(dP))}</div>
-   </div>
-   ${seg('ci',[[5,'5 min candles'],[15,'15 min candles']],ci)}
-   <div class="oc-wrap">${oicSvg(t,TD.spot,tc,tp,ci)}<div id="ocTip" class="oc-tip"></div></div>
-   <div class="leg2"><span><i style="background:#0E9F6E"></i>Spot up</span><span><i style="background:#E5484D"></i>Spot down</span><span><i style="background:#0E9F6E;opacity:.55"></i>Call OI</span><span><i style="background:#E5484D;opacity:.55"></i>Put OI</span><span><i style="background:#B26B00"></i>PCR</span></div>
-   <div class="mut tnote">Total OI of ${K.length} strikes around ATM. Candles are built from the minute-by-minute spot. Chip colours show market bias: call OI added = bearish (red), put OI added = bullish (green). Touch the chart to read any candle.</div></div>`;
+   <div class="oc-row num"><div><small>Call OI</small><b class="g">${fOI(tc[n])}</b><em>${dC>=0?'+':''}${fOI(dC)}</em></div>
+    <div><small>Put OI</small><b class="r">${fOI(tp[n])}</b><em>${dP>=0?'+':''}${fOI(dP)}</em></div>
+    <div><small>PCR</small><b class="${pc>=1?'g':'r'}">${pc.toFixed(2)}</b><em>${pc>=1?'Put-heavy':'Call-heavy'}</em></div></div>
+   <div class="oc-wrap">${oicSvg(t,TD.spot,tc,tp,15)}<div id="ocTip" class="oc-tip"></div></div>
+   <div class="mut tnote">15-min spot candles · OI of ${K.length} strikes around ATM · touch the chart for values</div></div>`;
  }else if(tool==='optc'){
   if(tOpt.k==null||!K.includes(tOpt.k))tOpt.k=TD.atm;const j=K.indexOf(tOpt.k),v=(tOpt.ot==='CE'?cl:pl).map(r=>r[j]),oi=(tOpt.ot==='CE'?co:po).map(r=>r[j]);
   h=`<div class="card"><div class="row" style="gap:8px"><select onchange="tOpt.k=+this.value;drawTool()">${K.map(k=>`<option value="${k}" ${k===tOpt.k?'selected':''}>${kfmt(k)}</option>`).join('')}</select>${seg('ot',[['CE','CE'],['PE','PE']],tOpt.ot)}</div>
