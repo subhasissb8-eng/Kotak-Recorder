@@ -1208,7 +1208,27 @@ class Engine:
             self._pf = self._kv("_portfolios", "all", None) or json.loads(json.dumps(self.PF_DEFAULT))
             for p in self._pf:
                 p.setdefault("target", 0)   # 18 Dec 2026: book target added
+            # 19 Dec 2026: a strategy may sit in only one portfolio (Sensex v3 was ticked in MCX Evening too,
+            # so MCX's stop/lock could have exited it). Keep it in the first portfolio that lists it.
+            if self._dedupe_pf(self._pf):
+                self._kv_set("_portfolios", "all", self._pf)
         return self._pf
+
+    @staticmethod
+    def _dedupe_pf(pf, keep=None):
+        """Remove a strategy from every portfolio but one. keep = name of the portfolio that wins (else the first)."""
+        changed, seen = False, {}
+        order = sorted(pf, key=lambda p: p["name"] != keep) if keep else pf
+        for p in order:
+            kept = []
+            for n in p["strats"]:
+                if n in seen:
+                    changed = True
+                else:
+                    seen[n] = p["name"]
+                    kept.append(n)
+            p["strats"] = kept
+        return changed
 
     def set_portfolio(self, cfg):
         pf = self.portfolios()
@@ -1222,6 +1242,7 @@ class Engine:
                     p["on"] = bool(cfg["on"])
                 if "strats" in cfg:
                     p["strats"] = [n for n in cfg["strats"] if n in names]
+                    self._dedupe_pf(pf, keep=p["name"])   # ticking it here takes it out of the other portfolio
                 if p["act"] and p["lock"] > p["act"]:
                     raise ValueError("lock can't be above the activation profit")
                 if p["target"] and p["act"] and p["target"] <= p["act"]:
