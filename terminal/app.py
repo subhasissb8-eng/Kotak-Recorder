@@ -538,7 +538,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "pf-fix-19dec"
+VERSION = "nifty-vwap-19dec"
 
 
 @app.get("/api/version")

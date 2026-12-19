@@ -840,6 +840,152 @@ class SensexVwap(Strategy):
         self.save()
 
 
+# ============================================================= Nifty Vwap Straddle
+class NiftyVwapStraddle(Strategy):
+    """19 Dec 2026: same rules as Tradetron template 999324582 ("Nifty Vwap Straddle", read 19 Dec 2026).
+    - 09:45-15:00: sell 2 lots ATM CE + PE (current week, ATM = spot rounded to 50) once, when the last
+      completed 5-min close of CE+PE is below VWAP(CE,5m) + VWAP(PE,5m) and the last two 5-min NIFTY
+      candles span <= 100 pts (or the last candle alone <= 50 pts).
+    - Expiry day: same, plus buy 2 lots hedges at ATM +/- 8 strikes (400 pts) first.
+    - 20% SL on each sold leg (only that leg), re-entry at the first entry price up to 2 times, 20% SL on
+      each re-entry, no re-entry from 15:00. No 'other side exits at cost' rule.
+    - Anchor: buy 1 lot current-week CE with LTP <= Rs 5 from 09:45, held till exit.
+    - Universal: 15:15, P&L <= -5,500, or once the day's peak reaches 8,000, P&L <= 80% of peak.
+      One run a day (Reactivate every 720 min)."""
+    name, und, tt_id = "Nifty Vwap Straddle", "NIFTY", 999324582
+    LOTS, ANCHOR_LOTS, HEDGE_STEPS = 2, 1, 8
+    STOP, LOCK_AT, LOCK_KEEP = 5500, 8000, 0.8
+
+    def fresh(self):
+        return {"done": False, "peak": 0.0, "status": "waiting for 09:45 VWAP signal",
+                "anchor": None, "entered": False}
+
+    def range_ok(self):
+        """Tradetron: max(H) - min(L) of the last two 5-min NIFTY candles <= 100, or last candle H-L <= 50."""
+        bars = (self.c.d.candles("NIFTY") or {}).get("bars") or []
+        end = (mins(now_ist()) // 5) * 5                     # last completed 5-min bar ends here
+        b5 = {}
+        for b in bars:                                       # 1-min candles stamped by their start minute
+            m = int(b[0][:2]) * 60 + int(b[0][3:5])
+            if m >= end or m < end - 10:
+                continue
+            s0 = (m // 5) * 5
+            r = b5.get(s0)
+            b5[s0] = [b[2], b[3]] if r is None else [max(r[0], b[2]), min(r[1], b[3])]
+        a, z = b5.get(end - 10), b5.get(end - 5)
+        if not z:
+            return None, "waiting for NIFTY 5-min candles"
+        last = z[0] - z[1]
+        two = (max(a[0], z[0]) - min(a[1], z[1])) if a else last
+        if two <= 100 or last <= 50:
+            return True, ""
+        return False, f"NIFTY 5-min range {two:.0f} > 100 (last {last:.0f} > 50), waiting"
+
+    def anchor(self, t, exp):
+        st = self.st
+        if st["anchor"] is not None or time.time() - st.get("anchor_try", 0) < 60:
+            return
+        st["anchor_try"] = time.time()
+        # Find Strike(NIFTY, this week, ltp, 5, CE, 'lesser'): the CE whose LTP is nearest to Rs 5 from below
+        # strike picked from the recorder's latest NIFTY chain (fresh, same expiry), price checked live below
+        best = None
+        pts = self.c.d.history("NIFTY")
+        if pts:
+            tt, ch, cexp = pts[-1]
+            if abs(mins(t) - (int(tt[:2]) * 60 + int(tt[3:5]))) <= 3:   # recorder = nearest (current-week) expiry
+                for k, legs in ch.items():
+                    x = fnum(((legs or {}).get("CE") or {}).get("ltp"))
+                    if 0 < x <= 5 and (best is None or x > best[1]):
+                        best = (float(k), x)
+        if best is None:
+            if time.time() - st.get("anchor_warn", 0) > 600:
+                st["anchor_warn"] = time.time()
+                self.log("anchor: no CE at or below Rs 5 in the loaded chain yet, retrying")
+            return
+        n = self.c.leg("NIFTY", exp, best[0], "CE")
+        if n and self.order(n, "BUY", self.ANCHOR_LOTS, "anchor CE"):
+            st["anchor"] = n
+            self.save()
+
+    def step(self):
+        t = now_ist()
+        st = self.st
+        if st["done"] or t.weekday() >= 5:
+            return
+        x = hm(t)
+        ex = self.c.expiries("NIFTY")
+        if st["entered"] or st["anchor"]:                  # in trade: legs + universal exit
+            leg_cycle(self, "CE", cutoff=1500)
+            leg_cycle(self, "PE", cutoff=1500)
+            if ex and 945 <= x < 1500 and st["anchor"] is None:
+                self.anchor(t, ex[0])
+            self.universal(t)
+            if st["done"] or st["entered"] or x < 945:
+                return
+        if x < 945:
+            return
+        if x >= 1500:
+            if not self.open_legs():
+                st["status"] = "no entry today (no VWAP signal by 15:00)"
+            return
+        if not ex:
+            st["status"] = "waiting for Kotak expiries"
+            return
+        exp = ex[0]
+        self.anchor(t, exp)                                  # Tradetron: anchor set fires at 09:45 on its own
+        spot = self.c.spot("NIFTY")
+        if not spot:
+            return
+        atm = round(spot / 50) * 50
+        c, v = self.c.bars5("NIFTY", [(atm, "CE"), (atm, "PE")], self.sess_start)
+        if c is None:
+            st["status"] = "waiting for recorder 5-min data"
+            return
+        if not c < v:
+            st["status"] = f"ATM straddle {c:.1f} ≥ VWAP {v:.1f}, waiting"
+            return
+        ok, why = self.range_ok()
+        if not ok:
+            st["status"] = why
+            return
+        expiry_day = exp == t.strftime("%Y-%m-%d")
+        if expiry_day:                                       # hedges first, ATM +/- 8 strikes
+            for k, ot in ((atm + 50 * self.HEDGE_STEPS, "CE"), (atm - 50 * self.HEDGE_STEPS, "PE")):
+                n = self.c.leg("NIFTY", exp, k, ot)
+                if n:
+                    self.order(n, "BUY", self.LOTS, f"hedge {ot}")
+        for ot in ("CE", "PE"):
+            n = self.c.leg("NIFTY", exp, atm, ot)
+            if not n:
+                self.log(f"{ot} {atm} {exp} not found")
+                continue
+            px = self.order(n, "SELL", self.LOTS, f"entry {ot}")
+            if px:
+                st[ot] = {"neo": n, "lots": self.LOTS, "first": px, "entry": px, "open": True, "re": 0}
+        st["entered"] = True
+        st["status"] = (f"in trade · {self.LOTS}L · {c:.1f} < VWAP {v:.1f} · ATM {atm:g} {exp}"
+                        + (" · expiry hedges ±400" if expiry_day else ""))
+        self.save()
+
+    def universal(self, t):
+        if hm(t) >= 1515:
+            if self.open_legs():
+                self.exit_all("15:15 exit")
+            else:
+                self.st["done"] = True
+                self.save()
+            return
+        if self.stale():
+            return
+        p = self.pnl()
+        st = self.st
+        st["peak"] = max(st["peak"], p)
+        if p <= -self.STOP:
+            self.exit_all(f"stop ₹{self.STOP:,} hit (P&L {p:.0f})")
+        elif st["peak"] >= self.LOCK_AT and p <= st["peak"] * self.LOCK_KEEP:
+            self.exit_all(f"profit lock: peak {st['peak']:.0f}, P&L {p:.0f}")
+
+
 # ========================================================== CrudeoilM Vwap Straddle
 class CrudeVwapStraddle(Strategy):
     name, und, tt_id = "CrudeoilM Vwap Straddle", "CRUDEOILM", 999356102
@@ -1057,8 +1203,8 @@ class Engine:
         self.ctx = Ctx(market, desk, self.book, ntfy)
         self.health = self.ctx.health = Health(self.book, self.ctx.push)
         market.on_rate_limit = lambda: None
-        self.strats = [SensexStraddleV3(self.ctx), SensexVwap(self.ctx), CrudeVwapStraddle(self.ctx),
-                       GoldenGoldMini(self.ctx)]
+        self.strats = [SensexStraddleV3(self.ctx), SensexVwap(self.ctx), NiftyVwapStraddle(self.ctx),
+                       CrudeVwapStraddle(self.ctx), GoldenGoldMini(self.ctx)]
         en = self._kv_get()
         for s in self.strats:
             s.enabled = en.get(s.name, True)
