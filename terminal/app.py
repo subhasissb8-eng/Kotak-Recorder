@@ -543,7 +543,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "trend-fix-19dec"
+VERSION = "oi-fix2-19dec"
 
 
 @app.get("/api/version")
