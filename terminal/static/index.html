@@ -182,7 +182,11 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
 .tgl{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;transition:background .15s;flex:0 0 auto;margin:0}
 .tgl:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
 .tgl:checked{background:var(--acc)}.tgl:checked:after{left:21px}
-.toi td,.toi th{white-space:nowrap;padding:6px 7px;font-size:12.5px}.toi td:first-child,.toi th:first-child{position:sticky;left:0;z-index:1;background:var(--card,#fff)}.tarw{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:6px;color:#fff;font-weight:700}.tarw.up{background:#0E9F6E}.tarw.dn{background:#E5484D}.tbrk{display:inline-block;padding:2px 6px;border-radius:6px;color:#fff;font-size:11.5px}.tbrk.up{background:#0E9F6E}.tbrk.dn{background:#E5484D}
+.toiw{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px}.toi{width:100%;border-collapse:collapse;table-layout:auto}
+.toi td,.toi th{white-space:nowrap;padding:6px 3px;font-size:12px;text-align:right;vertical-align:middle;border-bottom:1px solid var(--line)}.toi th{font-size:11px;color:var(--mut);font-weight:600}
+.toi td:first-child,.toi th:first-child{text-align:left;position:sticky;left:0;z-index:2;background:var(--card,#fff);box-shadow:1px 0 0 var(--line)}
+.toi small{font-size:10.5px;opacity:.85}.toi .tbrk{font-size:10px;padding:1px 5px;margin-top:2px}.toi .tarw{width:16px;height:16px;line-height:16px;font-size:11px;margin-left:4px;vertical-align:1px}
+.tarw{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:6px;color:#fff;font-weight:700}.tarw.up{background:#0E9F6E}.tarw.dn{background:#E5484D}.tbrk{display:inline-block;padding:2px 6px;border-radius:6px;color:#fff;font-size:11.5px}.tbrk.up{background:#0E9F6E}.tbrk.dn{background:#E5484D}
 </style><script>
 (function(){let s={};try{s=JSON.parse(localStorage.getItem('e1set')||'{}')}catch(e){}
  const d=document.documentElement,dark=s.theme==='dark'||((s.theme||'auto')==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
@@ -953,16 +957,18 @@ function drawTool(){
    else if(i===0){hi=lo=sp;last=0}}
   rows.forEach((r,x)=>{r.d=r.dp-r.dc;const pr=rows[x-1];r.cd=pr?r.d-pr.d:null;r.pc=pr&&pr.d?r.cd/Math.abs(pr.d)*100:null});
   const ctl=`${seg('iv',[[5,'5 min'],[15,'15 min'],[30,'30 min']],iv)}${seg('tw',[[3,'ATM ±3'],[5,'±5'],[10,'±10'],[99,'All']],W)}${seg('tg',[[0,'Table'],[1,'Graph']],tOpt.tg||0)}`;
-  const note=`<div class="mut tnote">${W>=99?'All '+S:'ATM ±'+W+' ('+S+')'} strikes · change since ${t[0]}. Diff = put Δ − call Δ: rising = bullish, falling = bearish.</div>`;
+  const note=`<div class="mut tnote">${W>=99?'All '+S:'ATM ±'+W+' ('+S+')'} strikes · change since ${t[0]<'09:15'?'the 09:15 open':t[0]}. Diff = put Δ − call Δ: rising = bullish, falling = bearish.</div>`;
   if(tOpt.tg){const tt=rows.map(r=>r.t);
    h=`<div class="card">${ctl}${note}<b style="font-size:14px">Change in OI</b>${lineSvg(tt,[{v:rows.map(r=>r.dc),c:'#0E9F6E',name:'Call OI Δ'},{v:rows.map(r=>r.dp),c:'#E5484D',name:'Put OI Δ'},{v:rows.map(r=>r.s),c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{h:240,fmt:(v,r)=>r?v.toFixed(0):fOI(v)})}
     <b style="font-size:14px">Diff in OI (put − call)</b>${lineSvg(tt,[{v:rows.map(r=>r.d),c:'#B26B00',name:'Diff'},{v:rows.map(r=>r.s),c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):fOI(v)})}</div>`;
   }else{
+   // 19 Dec 2026 (v2): fits the phone width with no sideways swipe - day-high/low break sits under LTP,
+   // the direction arrow sits beside Diff, and Δ Dir / Dir % share one column (two lines)
    const arw=r=>r.cd==null?'':`<span class="tarw ${r.cd>=0?'up':'dn'}">${r.cd>=0?'↑':'↓'}</span>`;
-   h=`<div class="card">${ctl}${note}<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="num ttab toi"><tr><th>Time</th><th>LTP</th><th>Day H/L</th><th>Call OI Δ</th><th>Put OI Δ</th><th>Diff</th><th>Dir</th><th>Δ Dir</th><th>Dir %</th></tr>
-    ${rows.slice().reverse().map(r=>`<tr><td>${r.t}</td><td>${kfmt(r.s.toFixed(TD.spot[n]>2e4?0:1))}</td><td>${r.br?`<span class="tbrk ${r.br==='H'?'up':'dn'}">D.${r.br}.B ${kfmt(r.bv.toFixed(0))}</span>`:'—'}</td>
-     <td class="${cls(r.dc)}">${fOI(r.dc)}</td><td class="${cls(r.dp)}">${fOI(r.dp)}</td><td class="${cls(r.d)}"><b>${fOI(r.d)}</b></td><td>${arw(r)}</td>
-     <td class="${cls(r.cd)}">${r.cd==null?'—':fOI(r.cd)}</td><td class="${cls(r.pc)}">${r.pc==null?'—':r.pc.toFixed(2)+'%'}</td></tr>`).join('')}</table></div></div>`;}
+   const dp=TD.spot[n]>2e4?0:1;
+   h=`<div class="card">${ctl}${note}<div class="toiw"><table class="num toi"><tr><th>Time</th><th>LTP</th><th>Call Δ</th><th>Put Δ</th><th>Diff</th><th>Δ Dir</th></tr>${rows.slice().reverse().map(r=>
+    `<tr><td>${r.t}</td><td>${kfmt(r.s.toFixed(dp))}${r.br?`<br><span class="tbrk ${r.br==='H'?'up':'dn'}">${r.br==='H'?'High':'Low'} ${kfmt(r.bv.toFixed(dp))}</span>`:''}</td><td class="${cls(r.dc)}">${fOI(r.dc)}</td><td class="${cls(r.dp)}">${fOI(r.dp)}</td><td class="${cls(r.d)}"><b>${fOI(r.d)}</b>${arw(r)}</td><td class="${cls(r.cd)}">${r.cd==null?'—':`${fOI(r.cd)}<br><small>${r.pc==null?'':(r.pc>0?'+':'')+r.pc.toFixed(1)+'%'}</small>`}</td></tr>`).join('')}</table></div>
+    <div class="mut tnote">High / Low under LTP = the index broke the day's high / low in that row. Arrow = Diff up or down vs the row before.</div></div>`;}
  }else if(tool==='iv'){
   const T=yearsTo(TD.expiry),S0=TD.spot[n],vis=K.slice(Math.max(0,ai-10),ai+11);
   const civ=vis.map(k=>{const j=K.indexOf(k);return k>=S0*0.98?impVol(cl[n][j],S0,k,T,true):null}).map(v=>v&&v*100),piv=vis.map(k=>{const j=K.indexOf(k);return k<=S0*1.02?impVol(pl[n][j],S0,k,T,false):null}).map(v=>v&&v*100);
