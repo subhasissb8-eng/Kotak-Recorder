@@ -543,7 +543,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "time-handle-19dec"
+VERSION = "straddle-handle-19dec"
 
 
 @app.get("/api/version")

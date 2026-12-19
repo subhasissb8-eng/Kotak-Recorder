@@ -190,6 +190,8 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
 .th{position:sticky;top:120px;z-index:5;padding:8px 12px!important;box-shadow:0 4px 14px rgba(15,27,51,.08)}
 .th-row{display:flex;align-items:center;gap:8px}.th-row b{flex:1;font-size:15px}.th-rng{width:100%;margin:4px 0 0;accent-color:#B26B00;height:26px}
 #toolbox svg[data-tk]{touch-action:pan-y}
+.th-in{margin-top:10px;padding:8px 2px 0;border-top:1px solid var(--line)}
+.ch-read{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0 2px;text-align:center}.ch-read small{display:block;font-size:10.5px;color:var(--mut)}.ch-read b{font-size:15px}
 .oc-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;text-align:center}
 .oc-row small{display:block;font-size:11px;color:var(--mut);font-weight:600}.oc-row b{display:block;font-size:18px;margin:1px 0}.oc-row em{font-style:normal;font-size:11px;color:var(--mut)}
 .oc-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
@@ -357,6 +359,9 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
  <section id="t-chart" class="tab">
   <div class="card">
    <div class="seg" id="chv"><button data-v="spot" class="on">Spot · EMA 9/21 · ST 10,3</button><button data-v="straddle">ATM straddle</button></div>
+   <div id="chHandle" class="th-in" style="display:none"><div class="th-row"><span class="mut">Time</span><b id="chTime">—</b><button class="btn sm" id="chLatest" onclick="chSet(null)">Latest</button></div>
+    <div class="ch-read num" id="chRead"></div>
+    <input type="range" id="chRng" class="th-rng" min="0" max="1" value="1" oninput="chSet(+this.value)"></div>
    <div id="chart" style="margin-top:8px"></div>
    <div class="mut" id="chnote" style="font-size:12px;margin-top:6px"></div>
   </div>
@@ -607,7 +612,19 @@ function mkChart(){
  chart=LightweightCharts.createChart($('chart'),{autoSize:true,layout:{background:{color:'transparent'},textColor:dark?'#c9d1d9':'#333'},
   grid:{vertLines:{color:dark?'#222831':'#eef0f3'},horzLines:{color:dark?'#222831':'#eef0f3'}},
   timeScale:{timeVisible:true,secondsVisible:false},rightPriceScale:{borderVisible:false},crosshair:{mode:0}});
+ chart.subscribeCrosshairMove(p=>{if(chProg||!CHS||!p||p.time==null||!p.point)return;const i=CHS.s.findIndex(x=>x.time===p.time);if(i>=0){chAt=i===CHS.s.length-1?null:i;chShow(i,false)}});
 }
+// 19 Dec 2026: Straddle Chart time handle (same as the tools) - slider <-> chart crosshair
+let CHS=null,chAt=null,chProg=false;
+function chSync(){if(!CHS||!CHS.s.length)return;const N=CHS.s.length-1,r=$('chRng');$('chHandle').style.display='';
+ if(+r.max!==N)r.max=N;const i=chAt==null||chAt>N?N:chAt;chShow(i,chAt!=null)}
+function chShow(i,moveCross){const c=CHS,N=c.s.length-1,v=c.s[i].value,a=c.av[i],d=v-a,sp=c.sp[c.lab[i]];
+ $('chTime').textContent=c.lab[i]+(i===N?' · latest':'');$('chLatest').style.visibility=i===N?'hidden':'visible';
+ const r=$('chRng');if(document.activeElement!==r&&+r.value!==i)r.value=i;
+ $('chRead').innerHTML=`<div><small>Straddle</small><b>${v.toFixed(1)}</b></div><div><small>Running avg</small><b style="color:#f59e0b">${a.toFixed(1)}</b></div><div><small>vs avg</small><b class="${d<0?'g':'r'}">${d>=0?'+':''}${d.toFixed(1)}</b></div>${sp!=null?`<div><small>Spot</small><b>${kfmt(sp.toFixed(0))}</b></div>`:''}`;
+ try{cs.s&&cs.s.setMarkers(i<N?[{time:c.s[i].time,position:'aboveBar',color:'#B26B00',shape:'arrowDown',text:c.lab[i]}]:[])}catch(e){}
+ if(moveCross&&chart&&cs.s&&chart.setCrosshairPosition){chProg=true;try{chart.setCrosshairPosition(v,c.s[i].time,cs.s)}catch(e){}chProg=false}}
+function chSet(i){if(!CHS)return;const N=CHS.s.length-1;chAt=(i==null||i>=N)?null:Math.max(0,i);if(i==null){$('chRng').value=N;try{chart.clearCrosshairPosition()}catch(e){}}chShow(chAt==null?N:chAt,chAt!=null)}
 async function drawChart(reset){
  if(tab!=='chart'||typeof LightweightCharts==='undefined')return;
  if(!chart)mkChart();
@@ -624,12 +641,14 @@ async function drawChart(reset){
   const cl=c.map(x=>x[4]),e9=ema(cl,9),e21=ema(cl,21);
   cs.e9.setData(c.map((x,i)=>({time:x[0],value:e9[i]})));cs.e21.setData(c.map((x,i)=>({time:x[0],value:e21[i]})));
   cs.st.setData(supertrend(c));
+  CHS=null;chAt=null;$('chHandle').style.display='none';
   $('chnote').innerHTML=`${d.und} 1-min · <span style="color:#f59e0b">EMA 9</span> · <span style="color:#1f6feb">EMA 21</span> · Supertrend 10,3 · ${c.length} candles`;
  }else{
   if(!cs.s){cs.s=chart.addLineSeries({color:'#1f6feb',lineWidth:2});cs.v=chart.addLineSeries({color:'#f59e0b',lineWidth:1,priceLineVisible:false,lastValueVisible:false})}
   const s=d.straddle.map(x=>({time:T(x[0]),value:x[1]}));cs.s.setData(s);
   // running average of the straddle (VWAP-style reference line)
   let sum=0;cs.v.setData(s.map((x,i)=>({time:x.time,value:(sum+=x.value)/(i+1)})));
+  {let sm=0;const av=s.map((x,i)=>(sm+=x.value)/(i+1)),sp={};(d.candles||[]).forEach(c=>sp[c[0]]=c[4]);CHS={s,av,lab:d.straddle.map(x=>x[0]),sp};chSync()}
   $('chnote').innerHTML=`${d.und} ATM straddle (combined premium, 1-min) · <span style="color:#f59e0b">running average</span> · ${s.length} points`;
  }
  if(reset)chart.timeScale().fitContent();
