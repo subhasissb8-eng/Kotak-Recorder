@@ -182,6 +182,11 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
 .tgl{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;transition:background .15s;flex:0 0 auto;margin:0}
 .tgl:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
 .tgl:checked{background:var(--acc)}.tgl:checked:after{left:21px}
+.st-hd{display:flex;align-items:center;gap:8px;margin:12px 0 2px}.st-hd b{flex:1;font-size:15px}
+.st-rng{width:100%;margin:6px 0 2px;accent-color:#B26B00;height:28px}
+.st-rng::-webkit-slider-thumb{width:26px;height:26px}
+.st-wrap{position:relative;touch-action:pan-y}.st-wrap svg{width:100%;height:auto;display:block}
+.st-line{display:none;position:absolute;top:5%;bottom:15%;width:0;border-left:2px dashed #B26B00;pointer-events:none;opacity:.8}
 .oc-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;text-align:center}
 .oc-row small{display:block;font-size:11px;color:var(--mut);font-weight:600}.oc-row b{display:block;font-size:18px;margin:1px 0}.oc-row em{font-style:normal;font-size:11px;color:var(--mut)}
 .oc-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
@@ -934,6 +939,20 @@ function oicHover(e){const tip=$('ocTip'),ln=document.getElementById('ocX');if(!
  const up=c.c>=c.o,f=v=>kfmt(v.toFixed(OIC.dp));
  tip.innerHTML=`<b>${c.t}</b> <span class="${up?'g':'r'}">${up?'▲':'▼'} ${(c.c-c.o>=0?'+':'')+(c.c-c.o).toFixed(OIC.dp)}</span><br>O ${f(c.o)} · H ${f(c.h)}<br>L ${f(c.l)} · C ${f(c.c)}<br><span class="g">Call ${fOI(c.ce)}</span> · <span class="r">Put ${fOI(c.pe)}</span><br>PCR <b>${c.pcr?c.pcr.toFixed(2):'—'}</b>`;
  tip.style.display='block';const px=x/OIC.W*r.width;tip.style.left=(px>r.width/2?px-tip.offsetWidth-10:px+10)+'px'}
+// 19 Dec 2026: OI Statistics time handle
+let STA=null;
+function stTiles(i){const A=STA,{t,K,co,po,tc,tp,pcr}=A;
+ let mp=null,best=Infinity;K.forEach(x=>{let pain=0;K.forEach((k,j)=>{pain+=(co[i][j]||0)*Math.max(0,x-k)+(po[i][j]||0)*Math.max(0,k-x)});if(pain<best){best=pain;mp=x}});
+ const mc=K[co[i].indexOf(Math.max(...co[i]))],mpk=K[po[i].indexOf(Math.max(...po[i]))],sp=A.spot[i];
+ return `<div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>PCR at ${t[i]}</small><b>${pcr[i]!=null?pcr[i].toFixed(2):'—'}</b></div><div><small>PCR at ${t[0]}</small><b>${pcr[0]!=null?pcr[0].toFixed(2):'—'}</b></div><div><small>Max pain</small><b>${kfmt(mp)}</b></div>
+  <div><small>Call OI chg</small><b class="${cls(tc[i]-tc[0])}">${fOI(tc[i]-tc[0])}</b></div><div><small>Put OI chg</small><b class="${cls(tp[i]-tp[0])}">${fOI(tp[i]-tp[0])}</b></div><div><small>Spot</small><b>${sp!=null?kfmt(sp.toFixed(0)):'—'}</b></div>
+  <div><small>Max call OI</small><b class="g">${kfmt(mc)}</b></div><div><small>Max put OI</small><b class="r">${kfmt(mpk)}</b></div><div><small>Range</small><b>${kfmt(mpk)}–${kfmt(mc)}</b></div></div>`}
+function stLine(i){const ln=$('stLine');if(!ln||!STA)return;const n=STA.n,W=360,L=42,R=46;ln.style.left=((L+i/(n||1)*(W-L-R))/W*100)+'%';ln.style.display='block'}
+function stAt(i){if(!STA)return;i=Math.max(0,Math.min(STA.n,i));tOpt.si=i===STA.n?null:i;
+ $('stTiles').innerHTML=stTiles(i);$('stTime').textContent=STA.t[i]+(i===STA.n?' · latest':'');
+ const r=document.querySelector('.st-rng');if(r&&+r.value!==i)r.value=i;stLine(i)}
+function stPtr(e){if(!STA)return;const r=e.currentTarget.getBoundingClientRect(),vx=(e.clientX-r.left)/r.width*360,L=42,R=46;
+ stAt(Math.round((vx-L)/(360-L-R)*STA.n))}
 function lineSvg(t,series,o={}){
  const W=360,H=o.h||200,L=42,R=series.some(s=>s.right)?46:8,T=10,B=22,n=t.length;if(n<2)return'<div class="mut" style="padding:16px 0">Not enough data yet.</div>';
  const ax=side=>{const vs=series.filter(s=>!!s.right===side).flatMap(s=>s.v).filter(v=>v!=null&&isFinite(v));if(!vs.length)return null;let mn=Math.min(...vs),mx=Math.max(...vs);if(mn===mx){mn-=1;mx+=1}const p=(mx-mn)*.06;return[mn-p,mx+p]};
@@ -957,7 +976,7 @@ function buildup(doi,dpx){if(!doi)return['—',''];if(doi>0)return dpx>=0?['Long
 // 19 Dec 2026: pick any recorded session (weekend / pre-open shows the last session automatically)
 let tDay=null;
 function dayPick(){const ds=(TD&&TD.days)||[];if(!ds.length)return'';const cur=TD.day,fd=d=>{const x=new Date(d+'T00:00');return x.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})};
- return `<select class="dsel" onchange="tDay=this.value||null;tdAt=0;TD=null;tdPend=true;this.blur();loadTool()" style="margin-left:auto;font:inherit;font-size:13px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:transparent;color:inherit">
+ return `<select class="dsel" onchange="tDay=this.value||null;tdAt=0;TD=null;tdPend=true;tOpt.si=null;this.blur();loadTool()" style="margin-left:auto;font:inherit;font-size:13px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:transparent;color:inherit">
   ${ds.map(d=>`<option value="${d}" ${d===cur?'selected':''}>${fd(d)}</option>`).join('')}</select>`}
 function drawTool(){
  const box=$('toolbox');if(!TD)return;
@@ -1010,13 +1029,14 @@ function drawTool(){
    <table class="num ttab"><tr><th>Strike</th><th>OI chg</th><th>%</th><th>LTP chg</th><th>Reading</th></tr>${L.slice(0,12).map(x=>{const[b,c]=buildup(x.d,x.dp);
    return `<tr><td class="k">${kfmt(x.k)} <span class="${x.ty==='CE'?'g':'r'}">${x.ty}</span></td><td class="${cls(x.d)}">${fOI(x.d)}</td><td>${x.pc.toFixed(1)}%</td><td class="${cls(x.dp)}">${x.dp>=0?'+':''}${x.dp.toFixed(1)}</td><td class="${c}" style="font-size:11.5px">${b}</td></tr>`}).join('')}</table></div>`;
  }else if(tool==='stats'){
+  // 19 Dec 2026: time handle - drag the slider (or slide a finger on the chart) and every tile shows that moment
   const tc=co.map(sum),tp=po.map(sum),pcr=tc.map((c,i)=>c?tp[i]/c:null);
-  let mp=null,best=Infinity;K.forEach(x=>{let pain=0;K.forEach((k,j)=>{pain+=(co[n][j]||0)*Math.max(0,x-k)+(po[n][j]||0)*Math.max(0,k-x)});if(pain<best){best=pain;mp=x}});
-  const mc=K[co[n].indexOf(Math.max(...co[n]))],mpk=K[po[n].indexOf(Math.max(...po[n]))];
-  h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>PCR now</small><b>${pcr[n].toFixed(2)}</b></div><div><small>PCR at ${t[0]}</small><b>${pcr[0].toFixed(2)}</b></div><div><small>Max pain</small><b>${kfmt(mp)}</b></div>
-   <div><small>Call OI chg</small><b class="${cls(tc[n]-tc[0])}">${fOI(tc[n]-tc[0])}</b></div><div><small>Put OI chg</small><b class="${cls(tp[n]-tp[0])}">${fOI(tp[n]-tp[0])}</b></div><div><small>Spot</small><b>${kfmt(TD.spot[n].toFixed(0))}</b></div>
-   <div><small>Max call OI</small><b class="g">${kfmt(mc)}</b></div><div><small>Max put OI</small><b class="r">${kfmt(mpk)}</b></div><div><small>Range</small><b>${kfmt(mpk)}–${kfmt(mc)}</b></div></div>
-   <div style="margin-top:10px"><b style="font-size:14px">PCR through the day</b>${lineSvg(t,[{v:pcr,c:'#B26B00',name:'PCR'},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(2)})}</div></div>`;
+  STA={t,K,co,po,tc,tp,pcr,spot:TD.spot,n};const si=tOpt.si==null||tOpt.si>n?n:tOpt.si;
+  h=`<div class="card"><div id="stTiles">${stTiles(si)}</div>
+   <div class="st-hd"><span class="mut">Time</span><b id="stTime">${t[si]}${si===n?' · latest':''}</b><button class="btn sm" onclick="stAt(${n})">Latest</button></div>
+   <input type="range" class="st-rng" min="0" max="${n}" value="${si}" oninput="stAt(+this.value)">
+   <div style="margin-top:10px"><b style="font-size:14px">PCR through the day</b><div class="st-wrap" onpointerdown="stPtr(event)" onpointermove="stPtr(event)">${lineSvg(t,[{v:pcr,c:'#B26B00',name:'PCR'},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(2)})}<div id="stLine" class="st-line"></div></div></div></div>`;
+  setTimeout(()=>stLine(si),0);
  }else if(tool==='premt'){
   const vis=K.slice(Math.max(0,ai-8),ai+9),pc=(a,b)=>a?((b/a-1)*100):null;
   h=`<div class="card"><div class="mut tnote">Premium now vs ${t[0]}</div><table class="num ttab"><tr><th>CE</th><th>%</th><th>Strike</th><th>PE</th><th>%</th></tr>${vis.map(k=>{const j=K.indexOf(k),a=pc(cl[0][j],cl[n][j]),b=pc(pl[0][j],pl[n][j]);
