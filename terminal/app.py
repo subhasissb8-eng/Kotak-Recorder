@@ -111,6 +111,11 @@ market = Market(make_client())
 paper = Paper(os.path.join(DATA_DIR, "terminal.db"), market, ENV.get("NTFY_TOPIC", ""))
 desk = Desk(market.c)
 tools = Tools(market)
+try:                                    # 19 Dec 2026: never let a missing new file stop the app (update button)
+    from history import History
+    hist = History()
+except Exception as _e:
+    hist = None
 engine = Engine(market, desk, os.path.join(DATA_DIR, "algo.db"), ENV.get("NTFY_TOPIC", ""))
 pk = Passkeys(os.path.join(DATA_DIR, "passkeys.json"))
 market.held_fn = lambda: list(dict.fromkeys(paper.held() + engine.held()))
@@ -538,7 +543,7 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "tools-days-19dec"
+VERSION = "history-19dec"
 
 
 @app.get("/api/version")
@@ -579,6 +584,24 @@ async def admin_update(request: Request):
         return JSONResponse({"ok": False, "msg": "Could not start the update: " + (r.stderr or r.stdout)[-160:]},
                             status_code=500)
     return {"ok": True, "from": VERSION, "msg": "Updating Engine-1 - it restarts in about 30 seconds"}
+
+
+@app.post("/api/history/load")
+async def history_load(request: Request):
+    """19 Dec 2026: back-fill past sessions from Upstox (token in memory only, never stored)."""
+    b = await request.json()
+    tok = str(b.get("token") or "")
+    if len(tok) < 20:
+        return {"ok": False, "msg": "paste the full Upstox token"}
+    if hist is None:
+        return {"ok": False, "msg": "history module not installed yet - tap Update once more"}
+    ok, msg = hist.start(tok, days=max(1, min(30, int(b.get("days") or 30))))
+    return {"ok": ok, "msg": "Download started - progress shows under 'Load past sessions'" if ok else msg}
+
+
+@app.get("/api/history/status")
+def history_status():
+    return hist.status() if hist else {"msg": ""}
 
 
 @app.get("/api/admin/update/log")

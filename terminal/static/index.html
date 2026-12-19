@@ -236,6 +236,15 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
    <div class="setrow"><span>P&amp;L card</span><input type="checkbox" class="tgl" data-h="pnl"></div>
    <div class="setrow"><span>Open interest chart</span><input type="checkbox" class="tgl" data-h="oi"></div>
   </div>
+  <div class="card"><b style="font-size:15px">Past data</b>
+   <div class="setrow"><span>Load past sessions<small id="hsTxt">Expired NIFTY / BANKNIFTY / SENSEX options from Upstox (1-min price + OI) for the OI tools</small></span><button class="btn sm" onclick="hsToggle()">Load</button></div>
+   <div id="hsForm" style="display:none;padding:6px 0 4px">
+    <input id="hsTok" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your Upstox access token" style="display:block;box-sizing:border-box;width:100%;margin:5px 0;padding:10px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink)">
+    <div class="row" style="gap:8px;margin:6px 0"><select id="hsDays" style="font:inherit;font-size:15px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink)"><option value="7">Last 7 days</option><option value="15">Last 15 days</option><option value="30" selected>Last 30 days</option></select>
+     <button class="btn blue" style="flex:1;padding:10px" onclick="hsRun()">Start download</button></div>
+    <div class="mut" style="font-size:12px">The token is used only for this download and is not saved. Takes 10-20 min; you can leave the app. Days already recorded are skipped.</div>
+   </div>
+  </div>
   <div class="card"><b style="font-size:15px">Security</b>
    <div class="setrow"><span>Update Engine-1<small id="updTxt">Get the latest code from GitHub (no AWS login)</small></span><button class="btn sm" id="updBtn" onclick="updRun()">Update</button></div>
    <div class="setrow"><span>Password<small>Change the password you sign in with</small></span><button class="btn sm" onclick="pwToggle()">Change</button></div>
@@ -1035,6 +1044,15 @@ async function updRun(force){
    setTimeout(poll,3000)};
   setTimeout(poll,8000)}
  catch(e){t.textContent='✗ Engine-1 did not answer';b.disabled=false}}
+function hsToggle(){const f=$('hsForm');f.style.display=f.style.display==='none'?'block':'none'}
+async function hsPoll(){try{const j=await (await fetch('/api/history/status')).json();if(!j.msg)return;
+ $('hsTxt').textContent=j.msg+(j.running&&j.total?` (${Math.round(100*j.done/j.total)}%)`:'');if(j.running)setTimeout(hsPoll,5000);
+ else if(j.msg.startsWith('✓')){toast(j.msg,5000);TD=null;tdAt=0}}catch(e){}}
+async function hsRun(){const tok=$('hsTok').value.trim();if(tok.length<20){toast('Paste the full Upstox token',4000);return}
+ try{const r=await fetch('/api/history/load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok,days:+$('hsDays').value})});
+  if(r.status===401){location.href='/login';return}const j=await r.json();toast(j.msg||'Started',4000);$('hsTok').value='';hsToggle();if(j.ok)setTimeout(hsPoll,3000)}
+ catch(e){toast('✗ Engine-1 did not answer',4000)}}
+setTimeout(hsPoll,1500);          // show a running download's progress after a reload
 function pwToggle(on){const f=$('pwForm');const show=on===undefined?f.style.display==='none':on;f.style.display=show?'block':'none';if(!show){['pwCur','pwNew','pwNew2'].forEach(i=>$(i).value='')}else $('pwCur').focus()}
 async function pwSave(ev){ev.preventDefault();const cur=$('pwCur').value,n1=$('pwNew').value,n2=$('pwNew2').value;
  if(!cur||!n1){toast('Fill in all three boxes',4000);return}

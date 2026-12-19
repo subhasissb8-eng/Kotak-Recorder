@@ -11,7 +11,7 @@ DIR=/opt/engine/terminal
 mkdir -p $DIR/static
 # Face ID sign-in (passkeys) needs the webauthn package - install first so a failure stops before any file changes
 /opt/engine/venv/bin/pip install -q "webauthn>=2.2,<4"
-for f in app.py passkey.py market.py paper.py desk.py engine.py tools.py mock_kotak.py static/index.html static/login.html static/desk.html static/apple-touch-icon.png static/icon-512.png; do
+for f in app.py passkey.py market.py paper.py desk.py engine.py tools.py history.py mock_kotak.py static/index.html static/login.html static/desk.html static/apple-touch-icon.png static/icon-512.png; do
   curl -sfL "$REPO/$f" -o "$DIR/$f"
 done
 # one-time: 2 GB swap so the server doesn't freeze when memory runs out
