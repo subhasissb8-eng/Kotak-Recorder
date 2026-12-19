@@ -237,6 +237,7 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
    <div class="setrow"><span>Open interest chart</span><input type="checkbox" class="tgl" data-h="oi"></div>
   </div>
   <div class="card"><b style="font-size:15px">Security</b>
+   <div class="setrow"><span>Update Engine-1<small id="updTxt">Get the latest code from GitHub (no AWS login)</small></span><button class="btn sm" id="updBtn" onclick="updRun()">Update</button></div>
    <div class="setrow"><span>Password<small>Change the password you sign in with</small></span><button class="btn sm" onclick="pwToggle()">Change</button></div>
    <form id="pwForm" style="display:none;padding:6px 0 4px" onsubmit="pwSave(event)">
     <input type="text" name="username" value="engine1" autocomplete="username" style="display:none">
@@ -1010,6 +1011,22 @@ async function fidSetup(){if(!window.PublicKeyCredential){toast('✗ This browse
  }catch(e){toast('✗ '+(e.name==='NotAllowedError'?'Face ID setup cancelled':(e.message||'setup failed')),4500)}}
 function fidSet(b){post('/api/passkey/settings',b).then(fidLoad)}
 function fidRemove(){ask('Remove Face ID','Engine-1 will ask for your password instead. You can set Face ID up again any time.',()=>post('/api/passkey/remove',{}).then(fidLoad))}
+async function updRun(force){
+ const b=$('updBtn'),t=$('updTxt');b.disabled=true;t.textContent='Starting update…';
+ try{const r=await fetch('/api/admin/update',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({force:!!force})});
+  if(r.status===401){location.href='/login';return}
+  const j=await r.json().catch(()=>({ok:false,msg:'Engine-1 did not answer'}));
+  if(j.need_force){t.textContent=j.msg;b.disabled=false;b.textContent='Update anyway';b.onclick=()=>updRun(true);return}
+  if(!j.ok){t.textContent='✗ '+j.msg;b.disabled=false;return}
+  const from=j.from;t.textContent='Updating… Engine-1 restarts in about 30 s';
+  const t0=Date.now();
+  const poll=async()=>{
+   if(Date.now()-t0>150000){t.textContent='Update is taking long - check again in a minute';b.disabled=false;return}
+   try{const v=await (await fetch('/api/version?'+Date.now())).json();
+    if(v.version&&v.version!==from){t.textContent='✓ Updated to '+v.version;toast('✓ Engine-1 updated to '+v.version,4000);setTimeout(()=>location.reload(),2500);return}}catch(e){}
+   setTimeout(poll,3000)};
+  setTimeout(poll,8000)}
+ catch(e){t.textContent='✗ Engine-1 did not answer';b.disabled=false}}
 function pwToggle(on){const f=$('pwForm');const show=on===undefined?f.style.display==='none':on;f.style.display=show?'block':'none';if(!show){['pwCur','pwNew','pwNew2'].forEach(i=>$(i).value='')}else $('pwCur').focus()}
 async function pwSave(ev){ev.preventDefault();const cur=$('pwCur').value,n1=$('pwNew').value,n2=$('pwNew2').value;
  if(!cur||!n1){toast('Fill in all three boxes',4000);return}

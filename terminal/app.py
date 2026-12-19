@@ -538,12 +538,56 @@ def risk_reset():
     return result(True, "rules armed again")
 
 
-VERSION = "e1-fixes-19dec"
+VERSION = "e1-fixes-19dec-upd"
 
 
 @app.get("/api/version")
 def version():
     return {"version": VERSION}
+
+
+UPDATE_LOG = os.path.join(DATA_DIR, "update.log")
+UPDATE_URL = "https://raw.githubusercontent.com/subhasissb8-eng/Kotak-Recorder/main/terminal/update.sh"
+
+
+@app.post("/api/admin/update")
+async def admin_update(request: Request):
+    """19 Dec 2026: update Engine-1 from the app (Settings > Security) instead of the AWS server screen.
+    Runs the same update.sh as a separate systemd job, so the terminal restart doesn't kill the update."""
+    import subprocess
+    b = await request.json() if request.headers.get("content-length") not in (None, "0") else {}
+    try:
+        open_legs = sum(len(s.open_legs()) for s in engine.strats)
+    except Exception:
+        open_legs = 0
+    if open_legs and not b.get("force"):
+        return JSONResponse({"ok": False, "need_force": True,
+                             "msg": f"{open_legs} paper legs are open. The update restarts Engine-1 for about 10 seconds; "
+                                    "positions are kept. Tap Update again to go ahead."}, status_code=409)
+    last = getattr(admin_update, "_t", 0)
+    if time.time() - last < 120:
+        return JSONResponse({"ok": False, "msg": "An update started less than 2 minutes ago"}, status_code=429)
+    admin_update._t = time.time()
+    script = f'bash <(curl -sfL "{UPDATE_URL}?t=$(date +%s)") > "{UPDATE_LOG}" 2>&1'
+    cmd = ["sudo", "-n", "systemd-run", f"--unit=engine-update-{int(time.time())}", "--collect",
+           "--uid=ubuntu", "--gid=ubuntu", "--setenv=HOME=/home/ubuntu", "/bin/bash", "-c", script]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    except Exception as e:
+        return JSONResponse({"ok": False, "msg": "Could not start the update: " + str(e)[:120]}, status_code=500)
+    if r.returncode != 0:
+        return JSONResponse({"ok": False, "msg": "Could not start the update: " + (r.stderr or r.stdout)[-160:]},
+                            status_code=500)
+    return {"ok": True, "from": VERSION, "msg": "Updating Engine-1 - it restarts in about 30 seconds"}
+
+
+@app.get("/api/admin/update/log")
+def admin_update_log():
+    try:
+        lines = open(UPDATE_LOG).read().splitlines()[-15:]
+    except Exception:
+        lines = []
+    return {"version": VERSION, "log": lines}
 
 
 # ------------------------------------------------------------------- desk
