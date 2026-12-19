@@ -63,9 +63,23 @@ class Tools:
             if ix > 0:
                 st = dict(st, synth=ix)
             snap = {}
+            good = c.setdefault("good", {})                 # last sane value per (strike, field)
             for k, legs in chain.items():
                 ce, pe = legs.get("CE") or {}, legs.get("PE") or {}
-                snap[k] = (ce.get("oi") or 0, pe.get("oi") or 0, ce.get("ltp") or 0, pe.get("ltp") or 0)
+                vals = []
+                for f, v, hi in (("co", ce.get("oi"), 5e9), ("po", pe.get("oi"), 5e9),
+                                 ("cl", ce.get("ltp"), 1e7), ("pl", pe.get("ltp"), 1e7)):
+                    try:
+                        v = float(v or 0)
+                    except (TypeError, ValueError):
+                        v = 0.0
+                    # 19 Dec 2026: Kotak sometimes sends junk (e.g. 2.7e18 OI at 14:30 on 18 Dec) - keep the last sane value
+                    if not (0 <= v < hi):
+                        v = good.get((k, f), 0.0)
+                    elif v > 0:
+                        good[(k, f)] = v
+                    vals.append(v)
+                snap[k] = tuple(vals)
             c["mins"].append((ts[11:16], st["synth"], snap, exp, st["strike"]))
         return c
 
