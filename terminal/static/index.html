@@ -847,11 +847,26 @@ function openTool(id){
  if(id==='strad'){chartView='straddle';document.querySelectorAll('#chv button').forEach(x=>x.classList.toggle('on',x.dataset.v==='straddle'));go('chart');return}
  tool=id;go('tool');$('ttl').textContent=TOOLS.flatMap(s=>s[1]).find(x=>x[0]===id)[1];tdAt=0;loadTool();
 }
+// 19 Dec 2026: load() ticks every second; redrawing the tool each tick closed the date drop-down,
+// cancelled swipes and made the table jump. Now it redraws only when new data arrives (max every 30 s),
+// waits while a finger is on the screen or a drop-down is open, and keeps the scroll position.
+let tdPend=false,tdTouch=0,tdRaw='';
+['touchstart','pointerdown'].forEach(e=>document.addEventListener(e,ev=>{if(ev.target.closest&&ev.target.closest('#toolbox'))tdTouch=-1},{passive:true}));
+['touchend','touchcancel','pointerup'].forEach(e=>document.addEventListener(e,()=>{if(tdTouch===-1)tdTouch=Date.now()},{passive:true}));
+document.addEventListener('scroll',ev=>{if(ev.target.closest&&ev.target.closest('#toolbox'))tdTouch=Date.now()},{passive:true,capture:true});
+function tdBusy(){const a=document.activeElement,box=$('toolbox');
+ return tdTouch===-1||Date.now()-tdTouch<2000||(a&&box&&box.contains(a)&&a.tagName==='SELECT')}
+function drawToolKeep(){const box=$('toolbox');if(!box)return drawTool();
+ const xs=[...box.querySelectorAll('.toiw,[style*="overflow-x"]')].map(e=>e.scrollLeft),y=window.scrollY;
+ drawTool();
+ box.querySelectorAll('.toiw,[style*="overflow-x"]').forEach((e,i)=>{if(xs[i])e.scrollLeft=xs[i]});
+ if(Math.abs(window.scrollY-y)>2)window.scrollTo(0,y);tdPend=false}
 async function loadTool(){
  if(!tool||tab!=='tool')return;
  if(Date.now()-tdAt>30000||!TD||TD.und!==S.und){tdAt=Date.now();
-  try{const r=await fetch('/api/tools/series?und='+encodeURIComponent(S?S.und:'')+(tDay?'&day='+tDay:''));TD=await r.json()}catch(e){return}}
- drawTool();
+  try{const r=await fetch('/api/tools/series?und='+encodeURIComponent(S?S.und:'')+(tDay?'&day='+tDay:''));const txt=await r.text();if(!TD||txt!==tdRaw){TD=JSON.parse(txt);tdRaw=txt;tdPend=true}}catch(e){return}}
+ if(!$('toolbox').hasChildNodes())tdPend=true;
+ if(tdPend&&!tdBusy())drawToolKeep();
 }
 const fOI=v=>{if(v==null)return'—';const a=Math.abs(v);return(v<0?'−':'')+(a>=1e7?(a/1e7).toFixed(2)+'Cr':a>=1e5?(a/1e5).toFixed(1)+'L':a>=1e3?(a/1e3).toFixed(1)+'K':a.toFixed(0))};
 const sum=a=>a.reduce((x,y)=>x+(y||0),0);
