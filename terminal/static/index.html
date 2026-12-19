@@ -915,6 +915,10 @@ function oicSvg(t,spot,tc,tp,iv){
  // OI: two plain lines, value labels at the right end
  const path=key=>cs.map((c,k)=>c[key]==null?'':(k?'L':'M')+X(k).toFixed(1)+','+Y(c[key],oy,P2).toFixed(1)).join('');
  s+=`<path d="${path('ce')}" fill="none" stroke="#0E9F6E" stroke-width="2.2" stroke-linejoin="round"/><path d="${path('pe')}" fill="none" stroke="#E5484D" stroke-width="2.2" stroke-linejoin="round"/>`;
+ // crossovers: mark every point where put OI crosses call OI (green = puts took the lead, red = calls took it back)
+ for(let k=1;k<m;k++){const d0=cs[k-1].pe-cs[k-1].ce,d1=cs[k].pe-cs[k].ce;if(d0==null||d1==null||isNaN(d0)||isNaN(d1)||Math.sign(d0)===Math.sign(d1)||d1===0)continue;
+  const f=d0/(d0-d1),x=X(k-1)+f*cw,yv=cs[k-1].ce+f*(cs[k].ce-cs[k-1].ce),y=Y(yv,oy,P2),col=d1>0?'#0E9F6E':'#E5484D';
+  s+=`<circle cx="${x}" cy="${y}" r="5" fill="var(--card)" stroke="${col}" stroke-width="2"/><text x="${x}" y="${y-9}" font-size="8.5" font-weight="700" fill="${col}" text-anchor="middle">${cs[k].t}</text>`}
  let yC=Y(lc.ce,oy,P2),yP=Y(lc.pe,oy,P2);if(Math.abs(yC-yP)<22){const mid=(yC+yP)/2,up=yC<yP?-1:1;yC=mid+up*11;yP=mid-up*11}
  s+=`<text x="${W-R+6}" y="${yC-1}" font-size="9" font-weight="700" fill="#0E9F6E">Call</text><text x="${W-R+6}" y="${yC+9}" font-size="9" fill="#0E9F6E">${fOI(lc.ce)}</text>
   <text x="${W-R+6}" y="${yP-1}" font-size="9" font-weight="700" fill="#E5484D">Put</text><text x="${W-R+6}" y="${yP+9}" font-size="9" fill="#E5484D">${fOI(lc.pe)}</text>`;
