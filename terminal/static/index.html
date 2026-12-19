@@ -361,7 +361,7 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
    <div class="seg" id="chv"><button data-v="spot" class="on">Spot · EMA 9/21 · ST 10,3</button><button data-v="straddle">ATM straddle</button></div>
    <div id="chHandle" class="th-in" style="display:none"><div class="th-row"><span class="mut">Time</span><b id="chTime">—</b><button class="btn sm" id="chLatest" onclick="chSet(null)">Latest</button></div>
     <div class="ch-read num" id="chRead"></div>
-    <input type="range" id="chRng" class="th-rng" min="0" max="1" value="1" oninput="chSet(+this.value)"></div>
+    <input type="range" id="chRng" class="th-rng" min="0" max="1" value="1" oninput="chSet(+this.value)" style="display:none"></div>
    <div id="chart" style="margin-top:8px"></div>
    <div class="mut" id="chnote" style="font-size:12px;margin-top:6px"></div>
   </div>
@@ -979,7 +979,7 @@ function stPtr(e){if(!STA)return;const r=e.currentTarget.getBoundingClientRect()
  stAt(Math.round((vx-L)/(360-L-R)*STA.n))}
 // 19 Dec 2026: shared time handle for every tool - n in drawTool becomes the chosen minute
 let LSREG=[],LS_MARK=null,thRaf=0,thDrag=null;
-function thSync(N,n){const bar=$('thandle');if(!bar)return;bar.style.display='';const hd=document.querySelector('header');if(hd)bar.style.top=(hd.offsetHeight+6)+'px';const r=$('thRng');
+function thSync(N,n){const bar=$('thandle');if(!bar)return;bar.style.display='none';return;const hd=document.querySelector('header');if(hd)bar.style.top=(hd.offsetHeight+6)+'px';const r=$('thRng');
  if(+r.max!==N)r.max=N;if(document.activeElement!==r&&+r.value!==n)r.value=n;
  $('thTime').textContent=TD.t[n]+(n===N?' · latest':'');$('thLatest').style.visibility=n===N?'hidden':'visible'}
 function thSet(i){if(!TD||!TD.t)return;const N=TD.t.length-1;tOpt.at=(i==null||i>=N)?null:Math.max(0,i);
@@ -1023,7 +1023,7 @@ function drawTool(){
  if(!TD.t||!TD.t.length){$('thandle').style.display='none';box.innerHTML=`<div class="card mut row" style="gap:8px">${TD.msg||'No data yet.'}${dayPick()}</div>`;return}
  const t=TD.t,N=t.length-1,n=tOpt.at==null||tOpt.at>N?N:tOpt.at,K=TD.k,ai=K.indexOf(TD.atm),co=TD.co,po=TD.po,cl=TD.cl,pl=TD.pl;
  thSync(N,n);LSREG=[];LS_MARK=n<N?t[n]:null;
- const head=`<div class="card thead num row" style="gap:6px;flex-wrap:wrap"><b>${TD.und}</b> <span class="mut">${TD.past?'<b style="color:#c77d00">'+TD.day+'</b> · ':''}expiry ${TD.expiry||'—'} · ${n<N?'at':TD.past?'close':'updated'} ${t[n]} · ATM ${kfmt(TD.atm)}</span>${dayPick()}</div>`;
+ const head=`<div class="card thead num row" style="gap:6px;flex-wrap:wrap"><b>${TD.und}</b> <span class="mut">${TD.past?'<b style="color:#c77d00">'+TD.day+'</b> · ':''}expiry ${TD.expiry||'—'} · ${n<N?'at':TD.past?'close':'updated'} ${t[n]} · ATM ${kfmt(TD.atm)}</span>${n<N?'<button class="btn sm" onclick="thSet(null)">Latest</button>':''}${dayPick()}</div>`;
  let h='';
  if(tool==='dots'){
   const iv=[3,5,15].includes(tOpt.di)?tOpt.di:(tOpt.di=5),sel=K.map((k,j)=>j).filter(j=>Math.abs(j-ai)<=5),hasV=(TD.vix||[]).some(v=>v!=null);
