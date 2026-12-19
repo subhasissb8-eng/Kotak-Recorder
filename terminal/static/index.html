@@ -187,6 +187,9 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
 .st-rng::-webkit-slider-thumb{width:26px;height:26px}
 .st-wrap{position:relative;touch-action:pan-y}.st-wrap svg{width:100%;height:auto;display:block}
 .st-line{display:none;position:absolute;top:5%;bottom:15%;width:0;border-left:2px dashed #B26B00;pointer-events:none;opacity:.8}
+.th{position:sticky;top:120px;z-index:5;padding:8px 12px!important;box-shadow:0 4px 14px rgba(15,27,51,.08)}
+.th-row{display:flex;align-items:center;gap:8px}.th-row b{flex:1;font-size:15px}.th-rng{width:100%;margin:4px 0 0;accent-color:#B26B00;height:26px}
+#toolbox svg[data-tk]{touch-action:pan-y}
 .oc-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;text-align:center}
 .oc-row small{display:block;font-size:11px;color:var(--mut);font-weight:600}.oc-row b{display:block;font-size:18px;margin:1px 0}.oc-row em{font-style:normal;font-size:11px;color:var(--mut)}
 .oc-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
@@ -291,7 +294,8 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
 
  <!-- TOOLS -->
  <section id="t-tools" class="tab"><div id="toolgrid"></div></section>
- <section id="t-tool" class="tab"><button class="btn sm" style="margin-bottom:10px" onclick="go('tools')">‹ Tools</button><div id="toolbox"></div></section>
+ <section id="t-tool" class="tab"><button class="btn sm" style="margin-bottom:10px" onclick="go('tools')">‹ Tools</button><div id="thandle" class="card th" style="display:none"><div class="th-row"><span class="mut">Time</span><b id="thTime">—</b><button class="btn sm" id="thLatest" onclick="thSet(null)">Latest</button></div>
+ <input type="range" id="thRng" class="th-rng" min="0" max="1" value="1" oninput="thSet(+this.value)"></div><div id="toolbox"></div></section>
 
  <!-- CHAIN -->
  <section id="t-chain" class="tab">
@@ -929,6 +933,7 @@ function oicSvg(t,spot,tc,tp,iv){
   <text x="${W-R+6}" y="${yP-1}" font-size="9" font-weight="700" fill="#E5484D">Put</text><text x="${W-R+6}" y="${yP+9}" font-size="9" fill="#E5484D">${fOI(lc.pe)}</text>`;
  // time axis: 4 labels
  [0,Math.round((m-1)/3),Math.round(2*(m-1)/3),m-1].forEach((k,j)=>{s+=`<text x="${j?X(k):L}" y="${H-4}" font-size="9" fill="var(--mut)" text-anchor="${j?'middle':'start'}">${cs[k].t}</text>`});
+ if(LS_MARK){const mm=toM(LS_MARK),k=cs.findIndex(c=>toM(c.t)<=mm&&mm<toM(c.t)+iv);if(k>=0)s+=`<line x1="${X(k)}" x2="${X(k)}" y1="${P1[0]}" y2="${P2[1]}" stroke="#B26B00" stroke-width="1.6" stroke-dasharray="4 3"/>`}
  s+=`<line id="ocX" x1="0" x2="0" y1="${P1[0]}" y2="${P2[1]}" stroke="var(--ink)" stroke-opacity=".35" stroke-dasharray="3 3" style="display:none"/></svg>`;
  OIC={cs,L,R,W,cw,X,dp};return s}
 function oicHover(e){const tip=$('ocTip'),ln=document.getElementById('ocX');if(!tip||!ln||!OIC)return;
@@ -953,11 +958,27 @@ function stAt(i){if(!STA)return;i=Math.max(0,Math.min(STA.n,i));tOpt.si=i===STA.
  const r=document.querySelector('.st-rng');if(r&&+r.value!==i)r.value=i;stLine(i)}
 function stPtr(e){if(!STA)return;const r=e.currentTarget.getBoundingClientRect(),vx=(e.clientX-r.left)/r.width*360,L=42,R=46;
  stAt(Math.round((vx-L)/(360-L-R)*STA.n))}
+// 19 Dec 2026: shared time handle for every tool - n in drawTool becomes the chosen minute
+let LSREG=[],LS_MARK=null,thRaf=0,thDrag=null;
+function thSync(N,n){const bar=$('thandle');if(!bar)return;bar.style.display='';const hd=document.querySelector('header');if(hd)bar.style.top=(hd.offsetHeight+6)+'px';const r=$('thRng');
+ if(+r.max!==N)r.max=N;if(document.activeElement!==r&&+r.value!==n)r.value=n;
+ $('thTime').textContent=TD.t[n]+(n===N?' · latest':'');$('thLatest').style.visibility=n===N?'hidden':'visible'}
+function thSet(i){if(!TD||!TD.t)return;const N=TD.t.length-1;tOpt.at=(i==null||i>=N)?null:Math.max(0,i);
+ if(i==null)$('thRng').value=N;cancelAnimationFrame(thRaf);thRaf=requestAnimationFrame(()=>drawToolKeep())}
+(function(){const box=()=>$('toolbox');
+ const pick=e=>{const g=thDrag;if(!g)return;const vx=(e.clientX-g.r.left)/g.r.width*360,f=(vx-g.l)/(360-g.l-g.r2);
+  const lab=g.t[Math.max(0,Math.min(g.t.length-1,Math.round(f*(g.t.length-1))))],i=TD.t.indexOf(lab);if(i>=0)thSet(i)};
+ document.addEventListener('pointerdown',e=>{const sv=e.target.closest&&e.target.closest('#toolbox svg[data-tk]');if(!sv)return;
+  const t=LSREG[+sv.dataset.tk];if(!t||TD.t.indexOf(t[0])<0)return;   // only charts with a time axis
+  thDrag={r:sv.getBoundingClientRect(),l:+sv.dataset.l,r2:+sv.dataset.r,t};try{box().setPointerCapture(e.pointerId)}catch(x){}pick(e)});
+ document.addEventListener('pointermove',e=>{if(thDrag)pick(e)});
+ ['pointerup','pointercancel'].forEach(k=>document.addEventListener(k,()=>{thDrag=null}));})();
 function lineSvg(t,series,o={}){
  const W=360,H=o.h||200,L=42,R=series.some(s=>s.right)?46:8,T=10,B=22,n=t.length;if(n<2)return'<div class="mut" style="padding:16px 0">Not enough data yet.</div>';
  const ax=side=>{const vs=series.filter(s=>!!s.right===side).flatMap(s=>s.v).filter(v=>v!=null&&isFinite(v));if(!vs.length)return null;let mn=Math.min(...vs),mx=Math.max(...vs);if(mn===mx){mn-=1;mx+=1}const p=(mx-mn)*.06;return[mn-p,mx+p]};
  const A={false:ax(false),true:ax(true)},X=i=>L+i/(n-1)*(W-L-R),Y=(v,r)=>{const[a,b]=A[r];return T+(b-v)/(b-a)*(H-T-B)};
- let s=`<svg viewBox="0 0 ${W} ${H}">`;
+ const tk=LSREG.push(t)-1;let s=`<svg viewBox="0 0 ${W} ${H}" data-tk="${tk}" data-l="${L}" data-r="${R}">`;
+ const mk=LS_MARK!=null?t.indexOf(LS_MARK):-1;if(mk>=0)s+=`<line x1="${X(mk)}" x2="${X(mk)}" y1="${T}" y2="${H-B}" stroke="#B26B00" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="${X(mk)}" cy="${T}" r="3" fill="#B26B00"/>`;
  [0,.5,1].forEach(f=>{const y=T+f*(H-T-B);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--line)"/>`;
   [false,true].forEach(r=>{if(!A[r])return;const[a,b]=A[r],v=b-f*(b-a);s+=`<text x="${r?W-R+4:L-4}" y="${y+3}" font-size="9" fill="var(--mut)" text-anchor="${r?'start':'end'}">${o.fmt?o.fmt(v,r):v.toFixed(0)}</text>`})});
  const step=Math.max(1,Math.round(n/5));for(let i=0;i<n;i+=step)s+=`<text x="${X(i)}" y="${H-6}" font-size="9" fill="var(--mut)" text-anchor="middle">${t[i]}</text>`;
@@ -976,13 +997,14 @@ function buildup(doi,dpx){if(!doi)return['—',''];if(doi>0)return dpx>=0?['Long
 // 19 Dec 2026: pick any recorded session (weekend / pre-open shows the last session automatically)
 let tDay=null;
 function dayPick(){const ds=(TD&&TD.days)||[];if(!ds.length)return'';const cur=TD.day,fd=d=>{const x=new Date(d+'T00:00');return x.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})};
- return `<select class="dsel" onchange="tDay=this.value||null;tdAt=0;TD=null;tdPend=true;tOpt.si=null;this.blur();loadTool()" style="margin-left:auto;font:inherit;font-size:13px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:transparent;color:inherit">
+ return `<select class="dsel" onchange="tDay=this.value||null;tdAt=0;TD=null;tdPend=true;tOpt.at=null;this.blur();loadTool()" style="margin-left:auto;font:inherit;font-size:13px;padding:4px 6px;border-radius:8px;border:1px solid var(--line,#ddd);background:transparent;color:inherit">
   ${ds.map(d=>`<option value="${d}" ${d===cur?'selected':''}>${fd(d)}</option>`).join('')}</select>`}
 function drawTool(){
  const box=$('toolbox');if(!TD)return;
- if(!TD.t||!TD.t.length){box.innerHTML=`<div class="card mut row" style="gap:8px">${TD.msg||'No data yet.'}${dayPick()}</div>`;return}
- const t=TD.t,n=t.length-1,K=TD.k,ai=K.indexOf(TD.atm),co=TD.co,po=TD.po,cl=TD.cl,pl=TD.pl;
- const head=`<div class="card thead num row" style="gap:6px;flex-wrap:wrap"><b>${TD.und}</b> <span class="mut">${TD.past?'<b style="color:#c77d00">'+TD.day+'</b> · ':''}expiry ${TD.expiry||'—'} · ${TD.past?'close':'updated'} ${t[n]} · ATM ${kfmt(TD.atm)}</span>${dayPick()}</div>`;
+ if(!TD.t||!TD.t.length){$('thandle').style.display='none';box.innerHTML=`<div class="card mut row" style="gap:8px">${TD.msg||'No data yet.'}${dayPick()}</div>`;return}
+ const t=TD.t,N=t.length-1,n=tOpt.at==null||tOpt.at>N?N:tOpt.at,K=TD.k,ai=K.indexOf(TD.atm),co=TD.co,po=TD.po,cl=TD.cl,pl=TD.pl;
+ thSync(N,n);LSREG=[];LS_MARK=n<N?t[n]:null;
+ const head=`<div class="card thead num row" style="gap:6px;flex-wrap:wrap"><b>${TD.und}</b> <span class="mut">${TD.past?'<b style="color:#c77d00">'+TD.day+'</b> · ':''}expiry ${TD.expiry||'—'} · ${n<N?'at':TD.past?'close':'updated'} ${t[n]} · ATM ${kfmt(TD.atm)}</span>${dayPick()}</div>`;
  let h='';
  if(tool==='dots'){
   const iv=[3,5,15].includes(tOpt.di)?tOpt.di:(tOpt.di=5),sel=K.map((k,j)=>j).filter(j=>Math.abs(j-ai)<=5),hasV=(TD.vix||[]).some(v=>v!=null);
@@ -1029,14 +1051,13 @@ function drawTool(){
    <table class="num ttab"><tr><th>Strike</th><th>OI chg</th><th>%</th><th>LTP chg</th><th>Reading</th></tr>${L.slice(0,12).map(x=>{const[b,c]=buildup(x.d,x.dp);
    return `<tr><td class="k">${kfmt(x.k)} <span class="${x.ty==='CE'?'g':'r'}">${x.ty}</span></td><td class="${cls(x.d)}">${fOI(x.d)}</td><td>${x.pc.toFixed(1)}%</td><td class="${cls(x.dp)}">${x.dp>=0?'+':''}${x.dp.toFixed(1)}</td><td class="${c}" style="font-size:11.5px">${b}</td></tr>`}).join('')}</table></div>`;
  }else if(tool==='stats'){
-  // 19 Dec 2026: time handle - drag the slider (or slide a finger on the chart) and every tile shows that moment
   const tc=co.map(sum),tp=po.map(sum),pcr=tc.map((c,i)=>c?tp[i]/c:null);
-  STA={t,K,co,po,tc,tp,pcr,spot:TD.spot,n};const si=tOpt.si==null||tOpt.si>n?n:tOpt.si;
-  h=`<div class="card"><div id="stTiles">${stTiles(si)}</div>
-   <div class="st-hd"><span class="mut">Time</span><b id="stTime">${t[si]}${si===n?' · latest':''}</b><button class="btn sm" onclick="stAt(${n})">Latest</button></div>
-   <input type="range" class="st-rng" min="0" max="${n}" value="${si}" oninput="stAt(+this.value)">
-   <div style="margin-top:10px"><b style="font-size:14px">PCR through the day</b><div class="st-wrap" onpointerdown="stPtr(event)" onpointermove="stPtr(event)">${lineSvg(t,[{v:pcr,c:'#B26B00',name:'PCR'},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(2)})}<div id="stLine" class="st-line"></div></div></div></div>`;
-  setTimeout(()=>stLine(si),0);
+  let mp=null,best=Infinity;K.forEach(x=>{let pain=0;K.forEach((k,j)=>{pain+=(co[n][j]||0)*Math.max(0,x-k)+(po[n][j]||0)*Math.max(0,k-x)});if(pain<best){best=pain;mp=x}});
+  const mc=K[co[n].indexOf(Math.max(...co[n]))],mpk=K[po[n].indexOf(Math.max(...po[n]))];
+  h=`<div class="card"><div class="grid num" style="grid-template-columns:repeat(3,1fr)"><div><small>PCR at ${t[n]}</small><b>${pcr[n].toFixed(2)}</b></div><div><small>PCR at ${t[0]}</small><b>${pcr[0].toFixed(2)}</b></div><div><small>Max pain</small><b>${kfmt(mp)}</b></div>
+   <div><small>Call OI chg</small><b class="${cls(tc[n]-tc[0])}">${fOI(tc[n]-tc[0])}</b></div><div><small>Put OI chg</small><b class="${cls(tp[n]-tp[0])}">${fOI(tp[n]-tp[0])}</b></div><div><small>Spot</small><b>${kfmt(TD.spot[n].toFixed(0))}</b></div>
+   <div><small>Max call OI</small><b class="g">${kfmt(mc)}</b></div><div><small>Max put OI</small><b class="r">${kfmt(mpk)}</b></div><div><small>Range</small><b>${kfmt(mpk)}–${kfmt(mc)}</b></div></div>
+   <div style="margin-top:10px"><b style="font-size:14px">PCR through the day</b>${lineSvg(t,[{v:pcr,c:'#B26B00',name:'PCR'},{v:TD.spot,c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):v.toFixed(2)})}</div></div>`;
  }else if(tool==='premt'){
   const vis=K.slice(Math.max(0,ai-8),ai+9),pc=(a,b)=>a?((b/a-1)*100):null;
   h=`<div class="card"><div class="mut tnote">Premium now vs ${t[0]}</div><table class="num ttab"><tr><th>CE</th><th>%</th><th>Strike</th><th>PE</th><th>%</th></tr>${vis.map(k=>{const j=K.indexOf(k),a=pc(cl[0][j],cl[n][j]),b=pc(pl[0][j],pl[n][j]);
