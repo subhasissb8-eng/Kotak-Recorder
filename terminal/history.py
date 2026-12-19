@@ -100,8 +100,11 @@ class History:
         j = self._get(f"/v3/historical-candle/{up.quote(ikey, safe='')}/minutes/1/{end}/{start}", token)
         idx = (j.get("data") or {}).get("candles") or []
         rng = {}                                            # day -> (lo, hi) of the index
+        spot = {}                                           # "YYYY-MM-DD HH:MM" (snapshot stamp) -> index close
         for c in idx:
             d = c[0][:10]
+            hh, mm = int(c[0][11:13]), int(c[0][14:16]) + 1
+            spot[f"{d} {hh + mm // 60:02d}:{mm % 60:02d}"] = c[4]
             lo, hi = rng.get(d, (1e12, 0))
             rng[d] = (min(lo, c[3]), max(hi, c[2]))
         have = self._have(label)
@@ -180,7 +183,8 @@ class History:
                           "quote": {"ltp": cl, "volume": vol, "prevClose": pc},
                           "openInterest": {"current": oi, "previous": poi, "change": (oi - poi) if poi is not None else 0}}
                     (call if ot == "CE" else put).append(it)
-                payload = {"data": {"common_data": {"mktLot": lot, "expiryDt": E, "source": "upstox-history"},
+                payload = {"data": {"common_data": {"mktLot": lot, "expiryDt": E, "source": "upstox-history",
+                                                    "spot": spot.get(f"{d} {m}")},
                                     "call": call, "put": put}}
                 db.execute("INSERT OR IGNORE INTO chain_snap VALUES (?,?,?,?)", (f"{d} {m}", label, 1, json.dumps(payload)))
             written += 1

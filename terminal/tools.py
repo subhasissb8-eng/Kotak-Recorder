@@ -49,12 +49,19 @@ class Tools:
         for ts, payload in rows:
             c["last"] = ts
             try:
-                chain, _, exp = self.m._parse_chain(json.loads(payload), und)
+                raw = json.loads(payload)
+                chain, _, exp = self.m._parse_chain(raw, und)
             except Exception:
                 continue
             st = straddle_of(chain)
             if not st:
                 continue
+            try:                                            # back-filled days carry the real index close
+                ix = float(((raw.get("data") or {}).get("common_data") or {}).get("spot") or 0)
+            except Exception:
+                ix = 0
+            if ix > 0:
+                st = dict(st, synth=ix)
             snap = {}
             for k, legs in chain.items():
                 ce, pe = legs.get("CE") or {}, legs.get("PE") or {}

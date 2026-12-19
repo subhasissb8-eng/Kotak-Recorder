@@ -182,6 +182,7 @@ html[data-rows=compact] .card{padding:10px;margin-bottom:9px}
 .tgl{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;transition:background .15s;flex:0 0 auto;margin:0}
 .tgl:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:left .15s}
 .tgl:checked{background:var(--acc)}.tgl:checked:after{left:21px}
+.toi td,.toi th{white-space:nowrap;padding:6px 7px;font-size:12.5px}.tarw{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:6px;color:#fff;font-weight:700}.tarw.up{background:#0E9F6E}.tarw.dn{background:#E5484D}.tbrk{display:inline-block;padding:2px 6px;border-radius:6px;color:#fff;font-size:11.5px}.tbrk.up{background:#0E9F6E}.tbrk.dn{background:#E5484D}
 </style><script>
 (function(){let s={};try{s=JSON.parse(localStorage.getItem('e1set')||'{}')}catch(e){}
  const d=document.documentElement,dark=s.theme==='dark'||((s.theme||'auto')==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);
@@ -835,7 +836,7 @@ const TOOLS=[
  ['More',[['@chart','Spot Chart','lines'],['@risk','Risk Rules','risk'],['@log','Trade Log','log'],['@desk','Desk','desk']]]];
 function renderToolGrid(){$('toolgrid').innerHTML=TOOLS.map(([sec,items])=>`<div class="card tsec"><b>${sec}</b><div class="tiles">`+
  items.map(([id,n,ic])=>`<button class="tile" onclick="openTool('${id}')"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${IC[ic]}</svg></i>${n}</button>`).join('')+'</div></div>').join('')}
-let tool=null,TD=null,tdAt=0,tOpt={iv:15,w:2,k:null,ot:'CE'};
+let tool=null,TD=null,tdAt=0,tOpt={iv:15,w:2,k:null,ot:'CE',tw:10,tg:0};
 function openTool(id){
  if(id[0]==='@'){const t=id.slice(1);if(t==='desk'){location.href='/desk';return}
   if(t==='chart'){chartView='spot'}go(t);return}
@@ -938,13 +939,30 @@ function drawTool(){
   h=`<div class="card"><div class="mut tnote">Premium now vs ${t[0]}</div><table class="num ttab"><tr><th>CE</th><th>%</th><th>Strike</th><th>PE</th><th>%</th></tr>${vis.map(k=>{const j=K.indexOf(k),a=pc(cl[0][j],cl[n][j]),b=pc(pl[0][j],pl[n][j]);
    return `<tr class="${k===TD.atm?'atm':''}"><td>${f2(cl[n][j])}</td><td class="${cls(a)}">${a==null?'—':a.toFixed(1)+'%'}</td><td class="k">${kfmt(k)}</td><td>${f2(pl[n][j])}</td><td class="${cls(b)}">${b==null?'—':b.toFixed(1)+'%'}</td></tr>`}).join('')}</table></div>`;
  }else if(tool==='trend'){
-  const sel=K.map((k,j)=>j).filter(j=>Math.abs(j-ai)<=5),iv=tOpt.iv>60?15:tOpt.iv,out=[];
-  const toM=s=>{const[a,b]=s.split(':').map(Number);return a*60+b};
-  let prev=0;for(let i=1;i<=n;i++){if(toM(t[i])-toM(t[prev])>=iv||i===n){const dc=sel.reduce((a,j)=>a+(co[i][j]||0)-(co[prev][j]||0),0),dp=sel.reduce((a,j)=>a+(po[i][j]||0)-(po[prev][j]||0),0);
-   const tc=sel.reduce((a,j)=>a+(co[i][j]||0),0),tp=sel.reduce((a,j)=>a+(po[i][j]||0),0);out.push({t:t[i],s:TD.spot[i],dc,dp,pcr:tc?tp/tc:0});prev=i}}
-  h=`<div class="card">${seg('iv',[[5,'5 min'],[15,'15 min'],[30,'30 min'],[60,'1 hr']],iv)}<div class="mut tnote">ATM ±5 strikes. Put OI added faster than call OI reads bullish, and the reverse bearish.</div>
-   <table class="num ttab"><tr><th>Time</th><th>Spot</th><th>Call Δ</th><th>Put Δ</th><th>Diff</th><th>PCR</th></tr>${out.reverse().map(r=>{const d=r.dp-r.dc;
-   return `<tr><td>${r.t}</td><td>${kfmt(r.s.toFixed(0))}</td><td>${fOI(r.dc)}</td><td>${fOI(r.dp)}</td><td class="${cls(d)}"><b>${fOI(d)}</b></td><td>${r.pcr.toFixed(2)}</td></tr>`}).join('')}</table></div>`;
+  // 19 Dec 2026: OI Pulse-style Trending OI - cumulative call/put OI change from the day's first minute,
+  // their difference, its direction vs the previous row, day high/low breaks; table or graph
+  const W=tOpt.tw||10,iv=[5,15,30].includes(tOpt.iv)?tOpt.iv:15,sel=K.map((k,j)=>j).filter(j=>W>=99||Math.abs(j-ai)<=W);
+  const toM=s=>{const[a,b]=s.split(':').map(Number);return a*60+b},S=sel.length;
+  const tot=(M,i)=>sel.reduce((a,j)=>a+(M[i][j]||0),0),c0=tot(co,0),p0=tot(po,0);
+  const rows=[];let hi=-Infinity,lo=Infinity,last=-1;
+  for(let i=0;i<=n;i++){const sp=TD.spot[i];const m=toM(t[i]);
+   const end=i===n||Math.floor((toM(t[i+1])-1)/iv)!==Math.floor((m-1)/iv);   // a snapshot stamped 15:15 closes the 15:00-15:15 row
+   if(end&&i>0){const seg=TD.spot.slice(last+1,i+1).filter(x=>x!=null);const sh=Math.max(...seg),sl=Math.min(...seg);
+    let br='';if(hi>-Infinity&&sh>hi)br='H';else if(lo<Infinity&&sl<lo)br='L';
+    rows.push({t:t[i],s:sp,br,bv:br==='H'?sh:sl,dc:tot(co,i)-c0,dp:tot(po,i)-p0});hi=Math.max(hi,sh);lo=Math.min(lo,sl);last=i}
+   else if(i===0){hi=lo=sp;last=0}}
+  rows.forEach((r,x)=>{r.d=r.dp-r.dc;const pr=rows[x-1];r.cd=pr?r.d-pr.d:null;r.pc=pr&&pr.d?r.cd/Math.abs(pr.d)*100:null});
+  const ctl=`${seg('iv',[[5,'5 min'],[15,'15 min'],[30,'30 min']],iv)}${seg('tw',[[3,'ATM ±3'],[5,'±5'],[10,'±10'],[99,'All']],W)}${seg('tg',[[0,'Table'],[1,'Graph']],tOpt.tg||0)}`;
+  const note=`<div class="mut tnote">${W>=99?'All '+S:'ATM ±'+W+' ('+S+')'} strikes · change since ${t[0]}. Diff = put Δ − call Δ: rising = bullish, falling = bearish.</div>`;
+  if(tOpt.tg){const tt=rows.map(r=>r.t);
+   h=`<div class="card">${ctl}${note}<b style="font-size:14px">Change in OI</b>${lineSvg(tt,[{v:rows.map(r=>r.dc),c:'#0E9F6E',name:'Call OI Δ'},{v:rows.map(r=>r.dp),c:'#E5484D',name:'Put OI Δ'},{v:rows.map(r=>r.s),c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{h:240,fmt:(v,r)=>r?v.toFixed(0):fOI(v)})}
+    <b style="font-size:14px">Diff in OI (put − call)</b>${lineSvg(tt,[{v:rows.map(r=>r.d),c:'#B26B00',name:'Diff'},{v:rows.map(r=>r.s),c:ACC(),name:'Spot',right:true,w:1.4,dash:1}],{fmt:(v,r)=>r?v.toFixed(0):fOI(v)})}</div>`;
+  }else{
+   const arw=r=>r.cd==null?'':`<span class="tarw ${r.cd>=0?'up':'dn'}">${r.cd>=0?'↑':'↓'}</span>`;
+   h=`<div class="card">${ctl}${note}<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table class="num ttab toi"><tr><th>Time</th><th>LTP</th><th>Day H/L</th><th>Call OI Δ</th><th>Put OI Δ</th><th>Diff</th><th>Dir</th><th>Δ Dir</th><th>Dir %</th></tr>
+    ${rows.slice().reverse().map(r=>`<tr><td>${r.t}</td><td>${kfmt(r.s.toFixed(TD.spot[n]>2e4?0:1))}</td><td>${r.br?`<span class="tbrk ${r.br==='H'?'up':'dn'}">D.${r.br}.B ${kfmt(r.bv.toFixed(0))}</span>`:'—'}</td>
+     <td class="${cls(r.dc)}">${fOI(r.dc)}</td><td class="${cls(r.dp)}">${fOI(r.dp)}</td><td class="${cls(r.d)}"><b>${fOI(r.d)}</b></td><td>${arw(r)}</td>
+     <td class="${cls(r.cd)}">${r.cd==null?'—':fOI(r.cd)}</td><td class="${cls(r.pc)}">${r.pc==null?'—':r.pc.toFixed(2)+'%'}</td></tr>`).join('')}</table></div></div>`;}
  }else if(tool==='iv'){
   const T=yearsTo(TD.expiry),S0=TD.spot[n],vis=K.slice(Math.max(0,ai-10),ai+11);
   const civ=vis.map(k=>{const j=K.indexOf(k);return k>=S0*0.98?impVol(cl[n][j],S0,k,T,true):null}).map(v=>v&&v*100),piv=vis.map(k=>{const j=K.indexOf(k);return k<=S0*1.02?impVol(pl[n][j],S0,k,T,false):null}).map(v=>v&&v*100);
